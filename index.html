@@ -13,6 +13,11 @@
   <canvas id="world" aria-hidden="true"></canvas>
 
   <header class="bar">
+    <nav aria-label="Village">
+      <button type="button" data-go="1">About</button>
+      <button type="button" data-go="1.4">Skills</button>
+      <button type="button" data-go="2.14">Projects</button>
+    </nav>
     <button id="quick-open" type="button">Quick view</button>
   </header>
 
@@ -23,12 +28,60 @@
     </section>
     <p class="panel hint" data-from="-1" data-to="0.05">Scroll to come in</p>
 
-    <section class="panel cottage" data-from="0.78" data-to="2">
+    <section class="panel cottage" data-from="0.78" data-to="1.06">
       <h2>Make yourself at home</h2>
       <p>I'm a computer science student at SRM in Chennai, graduating in 2028 with a 9.09 CGPA so far.</p>
       <p>In summer 2026 I interned on the agentic AI team at Sequel Strings AI, building multi-agent workflows for enterprise clients. On campus I'm Secretary of SQAC, our software quality community.</p>
       <p class="aside">The cat is friendly. Go on, click it.</p>
     </section>
+
+    <section class="title bed">
+      <h2>Languages</h2>
+      <p>What I write in</p>
+    </section>
+    <section class="title bed">
+      <h2>Web</h2>
+      <p>How I build sites and apps</p>
+    </section>
+    <section class="title bed">
+      <h2>AI</h2>
+      <p>What powers my projects</p>
+    </section>
+    <section class="title bed">
+      <h2>Data</h2>
+      <p>Where I keep everything</p>
+    </section>
+    <section class="title bed">
+      <h2>Tools</h2>
+      <p>What I work with</p>
+    </section>
+    <div id="skills" aria-hidden="true"></div>
+
+    <section class="panel title" data-from="1.96" data-to="2.05">
+      <h2>Project Lane</h2>
+      <p>Three things I've built</p>
+    </section>
+
+    <article class="card">
+      <h2>Policy Checker</h2>
+      <p>Answers questions about university policy, then checks every claim against the real documents.</p>
+      <p><strong>It cut made-up answers from 9.1% to 3.0%.</strong></p>
+      <p class="tech">Python, Ollama, ChromaDB, BM25, NLI, Streamlit</p>
+    </article>
+    <article class="card">
+      <h2>TruthTag</h2>
+      <p>Is that photo real? TruthTag spots deepfake images and tells you how sure it is.</p>
+      <p><strong>Results are locked on a blockchain,</strong> so nobody can quietly change them.</p>
+      <p class="tech">Python, AI/ML, blockchain, cryptography</p>
+      <a class="go" href="https://github.com/tusharikasuman/Truth-Tag" target="_blank" rel="noopener">See the code</a>
+    </article>
+    <article class="card">
+      <h2>PeerSwap+</h2>
+      <p>A desktop app where students log study sessions and watch their progress grow.</p>
+      <p><strong>Everyone gets a secure account</strong> with their own dashboard.</p>
+      <p class="tech">Java, Swing, Spring Boot, MySQL</p>
+      <a class="go" href="https://github.com/tusharikasuman/Peer2Swap" target="_blank" rel="noopener">See the code</a>
+    </article>
   </main>
 
   <dialog id="quick" aria-labelledby="quick-title">

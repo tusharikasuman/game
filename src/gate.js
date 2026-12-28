@@ -27,7 +27,7 @@ export function buildGate(scene) {
     const s = pick([-1, 1]);
     puffs.push({ p: [s * R + rand(-0.5, 0.5), rand(1.6, top + 0.4), rand(0.2, 0.52)], s: rand(0.1, 0.24), c: pick(['#ffc1d6', '#fff', C.mint, '#8fd3a6']) });
   }
-  scatter(gate, ball(1, 12), mat('#fff', { roughness: 0.9 }), puffs);
+  scatter(gate, ball(1, 12), mat('#fff'), puffs);
 
   // Hanging sign
   const sign = new THREE.Group();
@@ -39,7 +39,7 @@ export function buildGate(scene) {
     c.font = "600 150px 'DynaPuff Variable'"; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fffaf2';
     c.fillText('hello, world', w / 2, h / 2);
   });
-  const face = add(sign, new THREE.PlaneGeometry(2.9, 0.85), new THREE.MeshStandardMaterial({ map: words, transparent: true }), 0, -1.45, 0.09);
+  const face = add(sign, new THREE.PlaneGeometry(2.9, 0.85), new THREE.MeshLambertMaterial({ map: words, transparent: true }), 0, -1.45, 0.09);
   face.castShadow = false;
   gate.add(sign);
   land.add(gate);

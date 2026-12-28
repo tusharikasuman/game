@@ -221,12 +221,14 @@ export function buildCottage(scene) {
     pops.push(tree(land, x, z, s, tone));
   for (const [x, z, s, c] of [[-5.3, 4.6, 1.2, C.rose], [-4.6, 5.3, 0.75, C.lavender], [6.2, 4.4, 1, C.lavender], [5.4, 5.6, 0.7, C.rose]]) pops.push(mushroom(land, x, z, s, c));
   const beds = new THREE.Group();
-  flowers(beds, 240, 12, (x, z) => (Math.abs(x) < 1.5 && z > 0) || (Math.abs(x) < 5.4 && z > -4.6 && z < 4));
+  const side = (x) => 8.8 - (x - 1) * 0.396; // path that turns off to the garden bridge
+  flowers(beds, 240, 12, (x, z) => (x > 0.5 && Math.abs(z - side(x)) < 0.95) || (Math.abs(x) < 1.5 && z > 0) || (Math.abs(x) < 5.4 && z > -4.6 && z < 4));
   land.add(beds);
   pops.push(beds);
 
   const path = [];
   for (let z = 11.4; z > 1.6; z -= 1.15) path.push({ p: [Math.sin(z * 0.8) * 0.25, 0.02, z], r: [0, Math.sin(z * 3) * 0.12, 0], c: pick([C.cream, '#ffe0ea', C.lilac, '#fff']) });
+  for (let x = 1.4; x < 11; x += 1.12) path.push({ p: [x, 0.02, side(x)], r: [0, 0.38, 0], c: pick([C.cream, '#ffe0ea', C.lilac, '#fff']) });
   scatter(land, keycap(1.05, 0.2), mat('#fff'), path);
 
   // Letterbox by the path

@@ -18,9 +18,10 @@ export const rand = (a = 0, b = 1) => {
 export const pick = (list) => list[Math.floor(rand(0, list.length))];
 
 const mats = new Map();
+// Lambert is much cheaper per pixel than Standard and looks the same on matte toys.
 export function mat(color, extra) {
   const key = color + JSON.stringify(extra || '');
-  if (!mats.has(key)) mats.set(key, new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra }));
+  if (!mats.has(key)) mats.set(key, new THREE.MeshLambertMaterial({ color, ...extra }));
   return mats.get(key);
 }
 
@@ -93,7 +94,7 @@ export function label(text, size, color, font = "600 150px 'DynaPuff Variable'",
   });
   return new THREE.Mesh(
     new THREE.PlaneGeometry(size * (w / h), size),
-    new THREE.MeshStandardMaterial({ map, transparent: true, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }),
+    new THREE.MeshLambertMaterial({ map, transparent: true, polygonOffset: true, polygonOffsetFactor: -2 }),
   );
 }
 
@@ -161,8 +162,8 @@ export function flowers(parent, count, radius, clear) {
     stems.push({ p: [x, h / 2, z], s: [1, h, 1] });
     tufts.push({ p: [x + rand(-0.6, 0.6), 0.08, z + rand(-0.6, 0.6)], r: [rand(-0.2, 0.2), rand(0, 3), rand(-0.2, 0.2)], s: rand(0.7, 1.5) });
   }
-  scatter(parent, petals, mat('#fff', { roughness: 0.8 }), heads);
-  scatter(parent, ball(0.085, 8), mat('#fff', { roughness: 0.8 }), hearts, false);
+  scatter(parent, petals, mat('#fff'), heads);
+  scatter(parent, ball(0.085, 8), mat('#fff'), hearts, false);
   scatter(parent, rod(0.018, 0.02, 1, 5), mat(C.leaf), stems, false);
   scatter(parent, new THREE.ConeGeometry(0.07, 0.3, 5), mat('#86cf9c'), tufts, false);
 }

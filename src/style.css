@@ -9,12 +9,17 @@
 * { box-sizing: border-box; margin: 0; }
 html { background: #ffd9e6; color: var(--ink); font: 500 1.0625rem/1.6 var(--body); }
 /* The page is only tall so that scrolling can drive the camera. */
-body { height: 700vh; overflow-x: hidden; }
+body { height: 1708vh; overflow-x: hidden; }
 body.plain { height: auto; }
 
 #world { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 
-.bar { position: fixed; z-index: 3; top: 0; right: 0; padding: 1.25rem; }
+.bar { position: fixed; z-index: 4; inset: 0 0 auto; padding: 1.25rem; display: flex; justify-content: space-between; pointer-events: none; }
+.bar > * { pointer-events: auto; }
+nav { display: flex; background: var(--cream); border-radius: 99px; box-shadow: 0 3px 0 #e9b9cd; }
+nav button, nav button:hover, nav button:active { background: none; box-shadow: none; transform: none; }
+nav button:hover { color: var(--rose); }
+nav [aria-current] { color: var(--rose); text-decoration: underline 3px; text-underline-offset: 6px; }
 button {
   font: 700 1rem/1 var(--body); color: var(--ink); background: var(--cream);
   border: 0; border-radius: 99px; padding: .85rem 1.25rem; cursor: pointer;
@@ -39,6 +44,29 @@ h1, h2 { font-family: var(--display); font-weight: 600; line-height: 1.08; text-
 .hint { inset: auto 0 1.6rem; width: max-content; margin: auto; font-weight: 700;
   background: var(--cream); padding: .45rem 1.1rem; border-radius: 99px; }
 
+.title { inset: 5vh 1.25rem auto; text-align: center; }
+.title h2 { font-size: clamp(2.2rem, 4.6vw, 3.8rem); color: #fff;
+  text-shadow: 0 2px 0 #f3a3c0, 0 4px 0 #e58bae, 0 10px 24px rgb(150 70 120 / .3); }
+.title p { text-wrap: balance; margin-top: .5rem; font-size: 1.15rem; font-weight: 700; }
+
+.bed { position: fixed; z-index: 2; pointer-events: none; opacity: 0; translate: 0 10px; transition: opacity .3s, translate .3s; }
+.bed.on { opacity: 1; translate: 0 0; }
+.skill { position: fixed; z-index: 2; top: 0; left: 0; pointer-events: none; white-space: nowrap;
+  font: 800 1.3rem/1 var(--body); background: var(--cream); padding: .5rem 1rem .55rem; border-radius: 99px;
+  box-shadow: 0 2px 10px rgb(74 47 79 / .16); opacity: 0; scale: .8; transition: opacity .25s, scale .25s; }
+.skill.on { opacity: 1; scale: 1; }
+
+.card { position: fixed; z-index: 3; left: clamp(1.25rem, 5vw, 5.5rem); top: 50%; width: min(25rem, 36vw);
+  background: var(--cream); padding: 2rem; border-radius: 28px;
+  transform: translateY(-46%); opacity: 0; visibility: hidden; transition: opacity .4s, transform .4s, visibility .4s; }
+.card.on { opacity: 1; visibility: visible; transform: translateY(-50%); transition-delay: .25s; }
+.card h2 { font-size: clamp(1.7rem, 2.6vw, 2.4rem); margin-bottom: .9rem; }
+.card p + p { margin-top: .8rem; }
+.card p { font-size: 1.15rem; }
+.card .tech { font-size: 1rem; }
+.go { display: inline-block; margin-top: 1.3rem; background: var(--rose); color: #fff; text-decoration: none; padding: .8rem 1.4rem; border-radius: 99px; }
+.go:hover { background: #9d2c58; }
+
 .cottage { left: clamp(1.25rem, 5vw, 5.5rem); top: 50%; width: min(25rem, 36vw);
   transform: translateY(-50%); background: var(--cream); padding: 2rem; border-radius: 28px; }
 .cottage h2 { font-size: clamp(1.7rem, 2.6vw, 2.4rem); margin-bottom: .9rem; }
@@ -62,8 +90,14 @@ a { color: var(--rose); font-weight: 700; text-underline-offset: 3px; }
 
 @media (max-aspect-ratio: 1/1) {
   .hero { top: 13vh; }
+  .title { top: 10vh; }
+  .bar { padding: .9rem; }
+  .bar button { padding: .85rem .8rem; font-size: .95rem; }
+  .skill { font-size: 1.05rem; padding: .4rem .7rem .45rem; }
+  .card p { font-size: 1.05rem; }
+  .card, .card.on { left: 1rem; right: 1rem; width: auto; top: auto; bottom: 1rem; transform: none; padding: 1.35rem; font-size: 1rem; line-height: 1.5; }
   .cottage { left: 1rem; right: 1rem; width: auto; top: auto; bottom: 1rem; transform: none; padding: 1.35rem; font-size: 1rem; line-height: 1.5; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .panel, button { transition: none; }
+  .panel, .card, .card.on, button, .bed, .skill { transition: none; }
 }

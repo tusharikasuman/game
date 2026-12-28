@@ -6,6 +6,8 @@ import gsap from 'gsap';
 import { C, add, bake, ball, heartGeo, island, mat, pick, rand, rod, scatter } from './kit.js';
 import { buildGate, buildKeys } from './gate.js';
 import { buildCottage } from './cottage.js';
+import { BED_GAP, GARDEN, bridge, buildGarden } from './garden.js';
+import { HOUSE_GAP, LANE, buildLane } from './lane.js';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const small = Math.min(innerWidth, innerHeight) < 700;
@@ -33,6 +35,7 @@ async function start() {
 
   // Signs are painted onto canvases, so the fonts have to be ready first.
   await Promise.all([
+    document.fonts.load("800 40px 'Nunito Variable'"),
     document.fonts.load("600 40px 'DynaPuff Variable'"),
     document.fonts.load("500 40px 'DM Mono'"),
   ]);
@@ -43,11 +46,11 @@ async function start() {
 
   scene.add(new THREE.HemisphereLight('#fff4fb', '#efd0e8', 2.55));
   const sun = new THREE.DirectionalLight('#ffe9cf', 2.3);
-  sun.position.set(-18, 30, 14);
-  sun.target.position.set(0, 0, -18);
+  sun.target.position.set(36, 0, -20);
+  sun.position.set(-36, 120, 36);
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(small ? 2048 : 4096);
-  Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 26, bottom: -26, near: 1, far: 90 });
+  Object.assign(sun.shadow.camera, { left: -42, right: 42, top: 56, bottom: -50, near: 40, far: 260 });
   sun.shadow.normalBias = 0.05;
   sun.shadow.radius = 3;
   scene.add(sun, sun.target);
@@ -56,39 +59,51 @@ async function start() {
     new THREE.SphereGeometry(200, 32, 24),
     new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
+      uniforms: { gold: { value: 0 } },
       vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `varying vec3 d;
+      fragmentShader: `varying vec3 d; uniform float gold;
         void main(){
           float h = d.y;
           vec3 low = vec3(1.0, .86, .90), mid = vec3(1.0, .76, .84), high = vec3(.76, .74, .97), top = vec3(.62, .74, .98);
+          // Morning pink warms into golden afternoon
+          low = mix(low, vec3(1.0, .91, .74), gold); mid = mix(mid, vec3(1.0, .80, .68), gold);
+          high = mix(high, vec3(.93, .74, .87), gold); top = mix(top, vec3(.70, .72, .95), gold);
           vec3 c = mix(low, mid, smoothstep(-.05, .16, h));
           c = mix(c, high, smoothstep(.12, .42, h));
           c = mix(c, top, smoothstep(.4, .9, h));
-          c += vec3(.12, .10, .0) * pow(max(dot(normalize(d), normalize(vec3(-.35, .12, -1.0))), 0.0), 14.0);
+          c += mix(vec3(.12, .10, .0), vec3(.0, .03, .08), gold) * pow(max(dot(normalize(d), normalize(vec3(-.35, .12, -1.0))), 0.0), 14.0);
           gl_FragColor = vec4(c, 1.0);
         }`,
     }),
   );
+  sky.renderOrder = 2; // drawn last, so hidden sky costs nothing
   scene.add(sky);
 
   const gate = buildGate(scene);
   const keys = buildKeys(scene);
   const cottage = buildCottage(scene);
+  // The second half of the village stays hidden until the cottage fills the view
+  const later = new THREE.Group();
+  scene.add(later);
+  const garden = buildGarden(later);
+  const lane = buildLane(later);
+  bridge(later, 10.9, 21, -30, false);
+  bridge(later, 43, 56.8, -30, true);
   const farIslands = buildDistance(scene);
 
   // A sea of clouds below, and two banks that part at the start
-  const cloudMat = mat('#fffafc', { emissive: '#ffd9e8', emissiveIntensity: 0.32, roughness: 1 });
-  const puff = ball(1, 18);
+  const cloudMat = mat('#fffafc', { emissive: '#ffd9e8', emissiveIntensity: 0.32 });
+  const puff = ball(1, 14);
   const cloud = (x, y, z, s) => Array.from({ length: 7 }, (_, i) => ({
     p: [x + (i - 3) * 0.85 * s, y + rand(-0.15, 0.35) * s, z + rand(-0.6, 0.6) * s],
     s: s * (1.25 - Math.abs(i - 3) * 0.2) * rand(0.85, 1.15),
   }));
   const sea = [];
-  for (let i = 0; i < (small ? 46 : 80); i++) sea.push(...cloud(rand(-70, 70), rand(-15, -9), rand(-95, 16), rand(2, 4.6)));
-  scatter(scene, puff, cloudMat, sea, false);
+  for (let i = 0; i < (small ? 70 : 125); i++) sea.push(...cloud(rand(-70, 135), rand(-15, -9), rand(-95, 16), rand(2, 4.6)));
+  scatter(scene, puff, cloudMat, sea, false).renderOrder = 1;
   const drift = new THREE.Group();
   const high = [];
-  for (const [x, y, z, s] of [[-17, 9, -20, 1.5], [19, 11, -26, 1.8], [-24, 15, -52, 2.6], [27, 7, -60, 2.4], [14, 17, -70, 2.6], [-13, 3, -14, 0.9], [14, 2.5, -15, 1]]) high.push(...cloud(x, y, z, s));
+  for (const [x, y, z, s] of [[-17, 9, -20, 1.5], [19, 11, -26, 1.8], [-24, 15, -52, 2.6], [27, 7, -60, 2.4], [14, 17, -70, 2.6], [-13, 3, -14, 0.9], [14, 2.5, -15, 1], [48, 14, -58, 2.2], [66, 17, -66, 2.6], [90, 12, -58, 2.2], [36, 15, -60, 1.9]]) high.push(...cloud(x, y, z, s));
   scatter(drift, puff, cloudMat, high, false);
   scene.add(drift);
   const curtains = [-1, 1].map((s) => {
@@ -120,6 +135,8 @@ async function start() {
   });
 
   // ---- The camera's walk. Each row: scroll position, camera, what it looks at.
+  const LAST = 2.68;
+  const bedStops = [1.4, 1.52, 1.64, 1.76, 1.88], houseStops = [2.14, 2.36, 2.58];
   const walk = [
     [0, [0, 3.6, 20], [0, 5.6, 0]],
     [0.12, [0, 3.5, 17], [0, 4.9, 0]],
@@ -129,13 +146,21 @@ async function start() {
     [0.68, [0.4, 3.6, -21.5], [0, 2.7, -36]],
     [0.82, [-0.7, 2.7, -26.4], [-1.9, 2.1, -37]],
     [1, [-0.5, 2.5, -27.6], [-1.75, 1.95, -37]],
+    [1.14, [5, 5.2, -18], [8.5, 1.4, -34]],
+    [1.26, [15, 4.2, -18.5], [18.5, 1.8, -34]],
+    ...bedStops.map((p, i) => { const x = GARDEN.x + (i - 2) * BED_GAP; return [p, [x, 3, -23.6], [x, 3.05, -33]]; }),
+    [2, [52, 5.4, -17.5], [55, 2.2, -34]],
+    ...houseStops.map((p, i) => { const x = LANE.x + (i - 1) * HOUSE_GAP; return [p, [x, 3.3, -25.4], [x, 3.4, -36]]; }),
+    [LAST, [LANE.x + HOUSE_GAP, 3.3, -25.6], [LANE.x + HOUSE_GAP, 3.4, -36]],
   ];
   const eye = new THREE.CatmullRomCurve3(walk.map((k) => new THREE.Vector3(...k[1])));
   const aim = new THREE.CatmullRomCurve3(walk.map((k) => new THREE.Vector3(...k[2])));
   const along = (p) => {
     let i = 0;
     while (i < walk.length - 2 && p > walk[i + 1][0]) i++;
-    return (i + THREE.MathUtils.clamp((p - walk[i][0]) / (walk[i + 1][0] - walk[i][0]), 0, 1)) / (walk.length - 1);
+    let t = THREE.MathUtils.clamp((p - walk[i][0]) / (walk[i + 1][0] - walk[i][0]), 0, 1);
+    if (walk[i][0] >= 1.26) t = THREE.MathUtils.smootherstep(t, 0, 1); // linger at each bed and house
+    return (i + t) / (walk.length - 1);
   };
 
   let portrait = false;
@@ -149,7 +174,7 @@ async function start() {
   addEventListener('resize', resize);
   resize();
 
-  const progress = () => THREE.MathUtils.clamp(scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight), 0, 1);
+  const progress = () => THREE.MathUtils.clamp(scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight), 0, 1) * LAST;
   const panels = [...document.querySelectorAll('.panel')].map((el) => ({ el, from: +el.dataset.from, to: +el.dataset.to }));
   const mouse = { x: 0, y: 0, sx: 0, sy: 0 };
   addEventListener('pointermove', (e) => {
@@ -162,7 +187,7 @@ async function start() {
   const overCat = (e) => {
     point.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
     ray.setFromCamera(point, camera);
-    return shown > 0.72 && ray.intersectObject(cottage.cat, true).length > 0;
+    return shown > 0.72 && shown < 1.1 && ray.intersectObject(cottage.cat, true).length > 0;
   };
   const loveGeo = heartGeo(0.26, 0.2), loveMat = mat(C.rose, { emissive: C.rose, emissiveIntensity: 0.3 });
   canvas.addEventListener('pointermove', (e) => { canvas.style.cursor = overCat(e) ? 'pointer' : ''; });
@@ -182,12 +207,56 @@ async function start() {
     }
   });
 
+  // Skill names and project cards appear by themselves as you arrive
+  const labels = garden.blooms.map((f) => {
+    const el = document.createElement('span');
+    el.className = 'skill';
+    el.textContent = f.skill;
+    document.querySelector('#skills').append(el);
+    return el;
+  });
+  const beds = [...document.querySelectorAll('.bed')], cards = [...document.querySelectorAll('.card')];
+  const nearest = (stops, reach) => stops.findIndex((s) => Math.abs(shown - s) < reach);
+  const spot = new THREE.Vector3();
+
+  // Menu
+  const links = [...document.querySelectorAll('[data-go]')];
+  links.forEach((a) => {
+    a.onclick = () => scrollTo({ top: (a.dataset.go / LAST) * (document.documentElement.scrollHeight - innerHeight), behavior: calm ? 'auto' : 'smooth' });
+  });
+  const fogPink = new THREE.Color('#ffdbe6'), fogGold = new THREE.Color('#ffe3cf'), sunPink = new THREE.Color('#ffe9cf'), sunGold = new THREE.Color('#ffd49a');
+
   let doors = -1, settling = true;
   let shown = progress(), typedAt = null, last = performance.now();
   const eyeAt = new THREE.Vector3(), aimAt = new THREE.Vector3(), o = new THREE.Object3D();
   const clock = { t: 0 };
 
+  // If a device struggles, trade a little sharpness for smoothness
+  const best = renderer.getPixelRatio();
+  let ratio = best, ceiling = best, frames = 0, since = 0, tick = 0, redraw = true;
+  const setRatio = (r) => {
+    ratio = r;
+    renderer.setPixelRatio(r);
+    renderer.setSize(innerWidth, innerHeight, false);
+  };
+  function adapt(now) {
+    if (settling) since = now + 800; // the opening is not a fair test
+    if (now < since) { frames = 0; return; }
+    frames++;
+    const span = now - since;
+    if (span < 1500) return;
+    const fps = (frames * 1000) / span;
+    if (fps > 5 && fps < 42 && ratio > 0.8) {
+      ceiling = ratio * 0.95; // do not climb back to a size that was too slow
+      setRatio(Math.max(0.8, ratio * 0.87));
+    } else if (fps > 56 && ratio * 1.08 < ceiling) setRatio(ratio * 1.08);
+    frames = 0;
+    since = now;
+  }
+  document.addEventListener('visibilitychange', () => { frames = 0; since = performance.now() + 1000; });
+
   function frame(now) {
+    adapt(now);
     const dt = Math.min((now - last) / 1000, 0.05);
     last = now;
     if (!calm) clock.t += dt;
@@ -202,25 +271,58 @@ async function start() {
     mouse.sy = THREE.MathUtils.damp(mouse.sy, mouse.y, 3, dt);
     if (portrait) {
       // The text sits at the bottom on phones, so keep the house centred and higher up.
-      const inside = THREE.MathUtils.smoothstep(shown, 0.68, 0.85);
+      const inside = THREE.MathUtils.smoothstep(shown, 0.68, 0.85) * (1 - THREE.MathUtils.smoothstep(shown, 1, 1.12));
       eyeAt.x *= 1 - inside; aimAt.x *= 1 - inside;
       eyeAt.z += inside * 0.8; aimAt.y -= inside * 2.7;
     }
+    // Beside a card the house sits off to one side. Shifting the lens, rather than
+    // turning the camera, keeps it square to the viewer.
+    const beside = THREE.MathUtils.smoothstep(shown, 2.02, 2.14);
+    if (portrait) eyeAt.z += beside * 1.9;
+    if (beside > 0) camera.setViewOffset(innerWidth, innerHeight, portrait ? 0 : -0.17 * beside * innerWidth, portrait ? 0.215 * beside * innerHeight : 0, innerWidth, innerHeight);
+    else if (camera.view) camera.clearViewOffset();
     camera.position.set(eyeAt.x + mouse.sx * 0.9, eyeAt.y - mouse.sy * 0.5, eyeAt.z);
     camera.lookAt(aimAt);
     sky.position.copy(camera.position);
 
     for (const { el, from, to } of panels) el.classList.toggle('on', shown > from && shown < to);
 
+    const gold = THREE.MathUtils.smoothstep(shown, 1.3, 2.1);
+    sky.material.uniforms.gold.value = gold;
+    scene.fog.color.lerpColors(fogPink, fogGold, gold);
+    sun.color.lerpColors(sunPink, sunGold, gold);
+
     // Front of the cottage opens, then the laptop starts typing
     const opening = THREE.MathUtils.smootherstep(shown, 0.62, 0.8);
     if (settling || Math.abs(opening - doors) > 0.0005) {
       cottage.open(opening);
       doors = opening;
-      renderer.shadowMap.needsUpdate = true;
+      redraw = true;
     }
     if (shown > 0.72) { typedAt ??= now; cottage.type(calm ? 999 : (now - typedAt) / 55); }
     cottage.tick(t);
+    lane.tick(t);
+    if (garden.tick(t, dt, eyeAt.x, shown > 1.2, calm)) redraw = true;
+    camera.updateMatrixWorld();
+    const bed = nearest(bedStops, 0.06), house = shown > houseStops[2] ? 2 : nearest(houseStops, 0.085);
+    beds.forEach((el, i) => el.classList.toggle('on', i === bed));
+    garden.blooms.forEach((f, i) => {
+      const on = f.bed === bed && f.open > 0.5;
+      labels[i].classList.toggle('on', on);
+      if (f.bed !== bed) return;
+      spot.copy(f.at).project(camera);
+      labels[i].style.transform = `translate(${(spot.x * 0.5 + 0.5) * innerWidth}px, ${(0.5 - spot.y * 0.5) * innerHeight}px) translate(-50%, -50%)`;
+    });
+    lane.houses.forEach((h, i) => {
+      const goal = +(house === i);
+      if (cards[i].inert === !!goal) { cards[i].inert = !goal; cards[i].classList.toggle('on', !!goal); }
+      if (h.open === goal) return;
+      const next = calm ? goal : THREE.MathUtils.damp(h.open, goal, 5, dt);
+      lane.set(i, Math.abs(next - goal) < 0.002 ? goal : next);
+      redraw = true;
+    });
+    const here = shown > 2 ? 2 : shown > 1.3 ? 1 : shown > 0.7 ? 0 : -1;
+    links.forEach((a, i) => (i === here ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
 
     gate.sign.rotation.x = Math.sin(t * 1.1) * 0.05;
     keys.forEach((k, i) => {
@@ -241,7 +343,9 @@ async function start() {
       const b = bits[i];
       b.y -= b.v * dt;
       if (b.y < -3) b.y = 10;
-      o.position.set(b.x + Math.sin(t * 0.6 + b.w) * 1.2, b.y, b.z);
+      // Petals wrap around, so they follow you across every island
+      const wrap = (v, from, size) => from + THREE.MathUtils.euclideanModulo(v - from, size);
+      o.position.set(wrap(b.x + Math.sin(t * 0.6 + b.w) * 1.2, eyeAt.x - 15, 30), b.y, wrap(b.z, eyeAt.z - 32, 34));
       o.rotation.set(t * b.v * 2 + b.w, t + b.w, 0);
       // Fade out petals that drift right up to the lens
       o.scale.setScalar(b.s * THREE.MathUtils.smoothstep(o.position.distanceTo(camera.position), 2.5, 5));
@@ -249,6 +353,12 @@ async function start() {
       petals.setMatrixAt(i, o.matrix);
     }
     petals.instanceMatrix.needsUpdate = true;
+    const show = shown > 0.62;
+    if (later.visible !== show) redraw = true;
+    later.visible = show;
+    farIslands.at(-1).visible = !show; // stands in for the garden until then
+    // Shadows are the priciest part, so refresh them at most every third frame
+    if (redraw && ++tick % 3 === 0) { renderer.shadowMap.needsUpdate = true; redraw = false; }
     renderer.render(scene, camera);
   }
 
@@ -265,12 +375,13 @@ async function start() {
       tl.to(g.scale, { x, y, z, duration: 0.95, ease: 'back.out(1.7)' }, 0.9 + i * 0.07);
     });
   }
+  if (import.meta.env.DEV) window.__village = { renderer, scene, camera };
   renderer.setAnimationLoop(frame);
 }
 
 // Later chapters, seen far off in the mist
 function buildDistance(scene) {
-  return [[-30, 3, -62, 6], [28, 6, -76, 7], [-13, 10, -98, 6], [40, -1, -48, 5]].map(([x, y, z, r], i) => {
+  return [[-30, 3, -62, 6], [24, 7, -84, 7], [-13, 10, -98, 6], [52, 5, -88, 6], [94, 3, -70, 6], [40, -1, -48, 5]].map(([x, y, z, r], i) => {
     const holder = new THREE.Group();
     holder.position.set(x, y, z);
     holder.userData.y = y;
