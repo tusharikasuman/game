@@ -2,466 +2,546 @@ import '@fontsource-variable/dynapuff';
 import '@fontsource-variable/nunito';
 import '@fontsource/dm-mono/500.css';
 import * as THREE from 'three';
-import gsap from 'gsap';
-import { C, add, bake, ball, heartGeo, island, mat, pick, rand, rod, scatter } from './kit.js';
-import { buildGate, buildKeys } from './gate.js';
-import { buildCottage } from './cottage.js';
-import { BED_GAP, GARDEN, bridge, buildGarden } from './garden.js';
-import { HOUSE_GAP, LANE, buildLane } from './lane.js';
-import { LIGHT, MILESTONES, POST, buildLighthouse, buildNight, buildPost } from './shore.js';
+import { C, add, bake, ball, mat, rand, scatter } from './kit.js';
+import { buildGate } from './gate.js';
+import { HOME, buildCottage } from './cottage.js';
+import { buildBunny, buildPup } from './creatures.js';
+import { JUMP, groundAt, move } from './physics.js';
+import { music, setSound, sfx, wake } from './sound.js';
+import { buildBouncers, buildClouds, buildCrates, buildDistance, buildLanterns, buildSky, buildSteps, glow, starGeo } from './world.js';
 
+const $ = (q) => document.querySelector(q);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const small = Math.min(innerWidth, innerHeight) < 700;
+const { damp, clamp, smoothstep } = THREE.MathUtils;
+const START = [-2.3, 0, 7.4];
 
-// Quick view works even if the 3D world cannot start.
-const quick = document.querySelector('#quick');
-document.querySelector('#quick-open').onclick = () => quick.showModal();
-document.querySelector('#quick-close').onclick = () => quick.close();
-quick.onclick = (e) => e.target === quick && quick.close();
+// Where the stars fell
+const STARS = [
+  [0, 0.9, 0], [-6, 0.9, 5], [2.6, 5.2, -5.5], [0.6, 2.5, -17.1],
+  [0.4, 0.9, -43.8], [-0.35, 1.1, -35.9], [0, 6.9, -36.5], [-9.4, 0.9, -30.6], [9.3, 3.2, -30.2],
+];
+const TOTAL = STARS.length + 1; // the last one comes from Mochi
+const BERRIES = [[-4.6, 0.45, -26.2], [6, 0.45, -40.2], [-7, 0.45, -42.2]];
 
 start().catch((err) => {
   console.error(err);
-  document.body.classList.add('plain');
-  if (!quick.open) quick.showModal();
+  $('#play').textContent = "This browser can't show 3D";
 });
 
 async function start() {
-  const canvas = document.querySelector('#world');
+  const canvas = $('#world');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, small ? 1.5 : 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  renderer.shadowMap.autoUpdate = false; // redrawn only while something big is moving
+  renderer.shadowMap.autoUpdate = false; // the scenery's shadows stay put; the pup has its own soft one
   renderer.toneMapping = THREE.NeutralToneMapping;
+  await Promise.all(["800 40px 'Nunito Variable'", "600 40px 'DynaPuff Variable'", "500 40px 'DM Mono'"].map((f) => document.fonts.load(f)));
 
-  // Signs are painted onto canvases, so the fonts have to be ready first.
-  await Promise.all([
-    document.fonts.load("800 40px 'Nunito Variable'"),
-    document.fonts.load("600 40px 'DynaPuff Variable'"),
-    document.fonts.load("500 40px 'DM Mono'"),
-  ]);
-
+  // ---- The world
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog('#ffdbe6', 34, 120);
-  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 400);
-
-  const ambient = new THREE.HemisphereLight('#fff4fb', '#efd0e8', 2.55);
-  scene.add(ambient);
-  const sun = new THREE.DirectionalLight('#ffe9cf', 2.3);
-  sun.target.position.set(36, 0, -20);
-  sun.position.set(-36, 120, 36);
+  scene.fog = new THREE.Fog('#b79ad0', 38, 125);
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
+  const ambient = new THREE.HemisphereLight('#f3e6ff', '#d9b4e0', 2);
+  const sun = new THREE.DirectionalLight('#ffe0d0', 1.75);
+  sun.target.position.set(0, 0, -20);
+  sun.position.set(-34, 60, 22);
   sun.castShadow = true;
-  sun.shadow.mapSize.setScalar(small ? 2048 : 4096);
-  Object.assign(sun.shadow.camera, { left: -42, right: 42, top: 56, bottom: -50, near: 40, far: 260 });
-  sun.shadow.normalBias = 0.05;
-  sun.shadow.radius = 3;
-  scene.add(sun, sun.target);
+  sun.shadow.mapSize.setScalar(small ? 1024 : 2048);
+  Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, near: 5, far: 150 });
+  sun.shadow.normalBias = 0.06;
+  scene.add(ambient, sun, sun.target);
 
-  const sky = new THREE.Mesh(
-    new THREE.SphereGeometry(200, 32, 24),
-    new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { gold: { value: 0 }, night: { value: 0 } },
-      vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `varying vec3 d; uniform float gold; uniform float night;
-        void main(){
-          float h = d.y;
-          vec3 low = vec3(1.0, .86, .90), mid = vec3(1.0, .76, .84), high = vec3(.76, .74, .97), top = vec3(.62, .74, .98);
-          // Morning pink warms into golden afternoon
-          low = mix(low, vec3(1.0, .91, .74), gold); mid = mix(mid, vec3(1.0, .80, .68), gold);
-          high = mix(high, vec3(.93, .74, .87), gold); top = mix(top, vec3(.70, .72, .95), gold);
-          low = mix(low, vec3(.56, .42, .68), night); mid = mix(mid, vec3(.36, .29, .60), night);
-          high = mix(high, vec3(.20, .18, .46), night); top = mix(top, vec3(.11, .11, .33), night);
-          vec3 c = mix(low, mid, smoothstep(-.05, .16, h));
-          c = mix(c, high, smoothstep(.12, .42, h));
-          c = mix(c, top, smoothstep(.4, .9, h));
-          c += mix(vec3(.12, .10, .0), vec3(.0, .03, .08), gold) * (1.0 - night) * pow(max(dot(normalize(d), normalize(vec3(-.35, .12, -1.0))), 0.0), 14.0);
-          gl_FragColor = vec4(c, 1.0);
-        }`,
-    }),
-  );
-  sky.renderOrder = 2; // drawn last, so hidden sky costs nothing
-  scene.add(sky);
-
-  const gate = buildGate(scene);
-  const keys = buildKeys(scene);
-  const cottage = buildCottage(scene);
-  // The second half of the village stays hidden until the cottage fills the view
-  const later = new THREE.Group();
-  scene.add(later);
-  const garden = buildGarden(later);
-  const lane = buildLane(later);
-  bridge(later, 10.9, 21, -30, false);
-  bridge(later, 43, 56.8, -30, true);
-  const shore = new THREE.Group();
-  later.add(shore);
-  const lighthouse = buildLighthouse(shore);
-  const post = buildPost(shore);
-  bridge(shore, 90.8, 102.4, -30, false);
-  bridge(shore, 121.6, 130.6, -30, true);
-  const heavens = buildNight(scene, small);
-  const farIslands = buildDistance(scene);
-
-  // A sea of clouds below, and two banks that part at the start
-  const cloudMat = mat('#fffafc', { emissive: '#ffd9e8', emissiveIntensity: 0.32 });
-  const puff = ball(1, 14);
-  const cloud = (x, y, z, s) => Array.from({ length: 7 }, (_, i) => ({
-    p: [x + (i - 3) * 0.85 * s, y + rand(-0.15, 0.35) * s, z + rand(-0.6, 0.6) * s],
-    s: s * (1.25 - Math.abs(i - 3) * 0.2) * rand(0.85, 1.15),
-  }));
-  const sea = [];
-  for (let i = 0; i < (small ? 85 : 150); i++) sea.push(...cloud(rand(-70, 185), rand(-15, -9), rand(-95, 16), rand(2, 4.6)));
-  scatter(scene, puff, cloudMat, sea, false).renderOrder = 1;
-  const drift = new THREE.Group();
-  const high = [];
-  for (const [x, y, z, s] of [[-17, 9, -20, 1.5], [19, 11, -26, 1.8], [-24, 15, -52, 2.6], [27, 7, -60, 2.4], [14, 17, -70, 2.6], [-13, 3, -14, 0.9], [14, 2.5, -15, 1], [48, 14, -58, 2.2], [66, 17, -66, 2.6], [90, 12, -58, 2.2], [36, 15, -60, 1.9], [104, 15, -62, 2.2], [128, 17, -64, 2.4], [152, 13, -60, 2.1]]) high.push(...cloud(x, y, z, s));
-  scatter(drift, puff, cloudMat, high, false);
-  scene.add(drift);
-  const curtains = [-1, 1].map((s) => {
-    const g = new THREE.Group(), list = [];
-    for (let i = 0; i < 9; i++) list.push(...cloud(s * rand(2, 9), rand(-2, 9), rand(9.5, 12), rand(1.2, 1.9)));
-    scatter(g, puff, cloudMat, list, false);
-    scene.add(g);
-    return g;
-  });
-
-  // Drifting petals
-  const count = calm ? 0 : small ? 70 : 150;
-  const bits = Array.from({ length: count }, () => ({ x: rand(-14, 14), y: rand(0, 11), z: rand(-46, 14), v: rand(0.25, 0.6), w: rand(0, 6), s: rand(0.6, 1.3) }));
-  const petals = new THREE.InstancedMesh(ball(0.09, 7).scale(1, 0.25, 0.65), mat('#ffa9c6', { emissive: '#ff9fc0', emissiveIntensity: 0.25 }), Math.max(count, 1));
-  petals.count = count;
-  petals.frustumCulled = false;
-  petals.castShadow = false;
-  scene.add(petals);
-
-  // Butterflies
-  const wing = new THREE.CircleGeometry(0.16, 14).scale(1, 0.8, 1).rotateX(-Math.PI / 2).translate(0.15, 0, 0);
-  const flies = [[-3, 2.2, 5, C.lavender], [3.6, 1.6, 6, C.butter], [-4, 1.9, -29, C.rose], [4.6, 2.4, -28, C.lavender]].map(([x, y, z, c], i) => {
-    const g = new THREE.Group(), m = mat(c, { side: THREE.DoubleSide });
-    const a = add(g, wing, m), b = add(g, wing, m);
-    b.scale.x = -1;
-    add(g, ball(0.045, 8), C.ink).scale.z = 2.6;
-    scene.add(g);
-    return { g, a, b, x, y, z, i };
-  });
-
-  // ---- The camera's walk. Each row: scroll position, camera, what it looks at.
-  const LAST = 3.86, LAMP = 2.84;
-  const bedStops = [1.4, 1.52, 1.64, 1.76, 1.88], houseStops = [2.14, 2.36, 2.58];
-  const walk = [
-    [0, [0, 3.6, 20], [0, 5.6, 0]],
-    [0.12, [0, 3.5, 17], [0, 4.9, 0]],
-    [0.27, [0, 3, 4], [0, 1.9, -12]],
-    [0.4, [-0.9, 3.9, -6], [0, 0.2, -17]],
-    [0.54, [1.2, 4.1, -14], [0, 1.4, -33]],
-    [0.68, [0.4, 3.6, -21.5], [0, 2.7, -36]],
-    [0.82, [-0.7, 2.7, -26.4], [-1.9, 2.1, -37]],
-    [1, [-0.5, 2.5, -27.6], [-1.75, 1.95, -37]],
-    [1.14, [5, 5.2, -18], [8.5, 1.4, -34]],
-    [1.26, [15, 4.2, -18.5], [18.5, 1.8, -34]],
-    ...bedStops.map((p, i) => { const x = GARDEN.x + (i - 2) * BED_GAP; return [p, [x, 3, -23.6], [x, 3.05, -33]]; }),
-    [2, [52, 5.4, -17.5], [55, 2.2, -34]],
-    ...houseStops.map((p, i) => { const x = LANE.x + (i - 1) * HOUSE_GAP; return [p, [x, 3.3, -25.4], [x, 3.4, -36]]; }),
-    [2.72, [98, 5.4, -17.5], [102, 3, -34]],
-    [2.86, [LIGHT.x, 4.7, -20.4], [LIGHT.x, 5, -34]],
-    [3.16, [LIGHT.x, 5, -21], [LIGHT.x, 5.1, -34]],
-    [3.28, [127, 5.2, -18], [130, 3, -34]],
-    [3.42, [POST.x, 3.4, -24.8], [POST.x, 3.5, -35]],
-    [3.54, [POST.x, 3.5, -24.6], [POST.x, 3.6, -35]],
-    // Pull right back to see the whole village. Phones look down its length instead.
-    innerWidth < innerHeight ? [LAST, [176, 34, 6], [100, 10, -36]] : [LAST, [62, 32, 92], [62, 17, -36]],
+  const solids = [
+    { x: 0, z: 0, r: 9.5, top: 0, land: true },
+    { x: HOME.x, z: HOME.z, r: 11.9, top: 0, land: true },
   ];
-  const eye = new THREE.CatmullRomCurve3(walk.map((k) => new THREE.Vector3(...k[1])));
-  const aim = new THREE.CatmullRomCurve3(walk.map((k) => new THREE.Vector3(...k[2])));
-  const along = (p) => {
-    let i = 0;
-    while (i < walk.length - 2 && p > walk[i + 1][0]) i++;
-    let t = THREE.MathUtils.clamp((p - walk[i][0]) / (walk[i + 1][0] - walk[i][0]), 0, 1);
-    if (walk[i][0] >= 1.26) t = THREE.MathUtils.smootherstep(t, 0, 1); // linger at each bed and house
-    return (i + t) / (walk.length - 1);
-  };
+  const gate = buildGate(scene, solids);
+  const cottage = buildCottage(scene, solids);
+  const trees = [...gate.trees, ...cottage.trees].map((f) => ({ ...f, size: 1 }));
+  const steps = buildSteps(scene, solids);
+  buildCrates(scene, solids);
+  const bouncers = buildBouncers(scene, solids);
+  const sky = buildSky(scene, TOTAL, small);
+  const rescue = buildClouds(scene, small);
+  const far = buildDistance(scene);
+  const lanterns = buildLanterns(scene, small);
 
-  let portrait = false;
+  // Fireflies
+  const flies = Array.from({ length: small ? 24 : 44 }, (_, i) => ({ x: rand(-9, 9), z: i % 2 ? rand(-8, 8) : rand(-45, -25), y: rand(0.6, 3), w: rand(0, 6) }));
+  const lights = scatter(scene, ball(0.055, 8), new THREE.MeshBasicMaterial({ color: '#ffe9a0', toneMapped: false }), flies.map((f) => ({ p: [f.x, f.y, f.z] })), false);
+  lights.frustumCulled = false;
+
+  // ---- Stars, berries and Mochi
+  const starMat = mat('#ffd25e', { emissive: '#ffb53a', emissiveIntensity: 0.75 }), geo = starGeo(0.36);
+  const stars = STARS.map(([x, y, z], i) => makeStar(x, y, z, i));
+  function makeStar(x, y, z, i) {
+    const g = new THREE.Group();
+    add(g, geo, starMat).castShadow = false;
+    g.add(glow(2.4));
+    g.position.set(x, y, z);
+    scene.add(g);
+    return { g, y, i, got: 0 };
+  }
+  const berries = BERRIES.map(([x, y, z]) => {
+    const g = new THREE.Group();
+    add(g, ball(0.27, 18), '#ee4f74').scale.set(1, 1.15, 1);
+    for (let i = 0; i < 12; i++) add(g, ball(0.028, 6), C.butter, Math.sin(i * 2.4) * 0.255, 0.16 - (i % 4) * 0.12, Math.cos(i * 2.4) * 0.255);
+    for (let i = 0; i < 5; i++) {
+      const leaf = add(g, ball(0.1, 8), C.leaf, Math.sin(i * 1.26) * 0.12, 0.3, Math.cos(i * 1.26) * 0.12);
+      leaf.scale.set(1, 0.35, 1);
+    }
+    bake(g).add(glow(1.3));
+    g.position.set(x, y, z);
+    g.visible = false;
+    scene.add(g);
+    return { g, y, got: false };
+  });
+  const mochi = buildBunny();
+  mochi.root.position.set(3.4, 0, -27);
+  mochi.root.scale.setScalar(1.1);
+  scene.add(mochi.root);
+  solids.push({ x: 3.4, z: -27, r: 0.45, top: 2.2 });
+
+  // ---- The pup
+  const pup = buildPup();
+  scene.add(pup.root);
+  const shade = add(scene, new THREE.CircleGeometry(0.46, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#4a2f4f', transparent: true, opacity: 0.28, depthWrite: false, fog: false }));
+  shade.castShadow = shade.receiveShadow = false;
+  const b = { x: START[0], y: START[1], z: START[2], vx: 0, vy: 0, vz: 0, grounded: true, jumping: false, held: false };
+  const safe = { x: b.x, y: 0, z: b.z };
+  let facing = 0.25, coyote = 0, wantJump = 0, carried = null;
+
+  // Little puffs for landings and sparkles for pickups
+  const bits = Array.from({ length: 48 }, () => ({ life: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), s: 1 }));
+  const bitMesh = scatter(scene, ball(0.12, 8), new THREE.MeshBasicMaterial({ color: '#fff', toneMapped: false }), bits.map(() => ({ p: [0, -99, 0], c: '#fff' })), false);
+  bitMesh.frustumCulled = false;
+  const tint = new THREE.Color();
+  let nextBit = 0;
+  function burst(x, y, z, n, color, power) {
+    for (let i = 0; i < n; i++) {
+      const k = nextBit++ % bits.length, a = (i / n) * Math.PI * 2 + Math.random();
+      Object.assign(bits[k], { life: 1, s: 0.6 + Math.random() * 0.8 });
+      bits[k].p.set(x, y, z);
+      bits[k].v.set(Math.cos(a) * power, power * (0.4 + Math.random()), Math.sin(a) * power);
+      bitMesh.setColorAt(k, tint.set(color));
+    }
+    bitMesh.instanceColor.needsUpdate = true;
+  }
+
+  // ---- Progress
+  let mode = 'menu', found = 0, basket = 0, quest = 'new', tipTimer = 0, happyUntil = 0, startedAt = 0;
+  const tip = (text, seconds = 5) => { $('#tip').textContent = text; $('#tip').classList.add('on'); tipTimer = seconds; };
+  const pop = (el) => { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); };
+  $('#stars i').textContent = TOTAL;
+  function gotStar() {
+    found++;
+    $('#stars b').textContent = found;
+    pop($('#stars'));
+    sfx.star();
+    sky.light();
+    if (found === 1) tip('Look up! Every star you find goes back in the sky.');
+    else if (found === 4) tip('Bouncy mushrooms can fling you somewhere high.');
+    else if (found === TOTAL) setTimeout(finish, 1800);
+    else if (found === TOTAL - 1) tip(quest === 'done' ? 'Just one star left!' : 'Just one left. Maybe Mochi the bunny knows something.');
+  }
+  function finish() {
+    mode = 'won';
+    lanterns.rise();
+    sfx.win();
+    happyUntil = Infinity;
+    const s = Math.round((performance.now() - startedAt) / 1000);
+    $('#win p').textContent = `You brought all ${TOTAL} stars home in ${Math.floor(s / 60)} min ${s % 60} sec. Good pup!`;
+    $('#win').hidden = false;
+    $('#stay').focus();
+  }
+
+  // ---- Talking
+  let lines = [], afterTalk = null;
+  function say(list, then) {
+    mode = 'talk'; lines = [...list]; afterTalk = then;
+    document.body.classList.add('talking');
+    $('#talk').hidden = false;
+    $('#talk strong').textContent = 'Mochi';
+    nextLine();
+  }
+  function nextLine() {
+    if (!lines.length) {
+      $('#talk').hidden = true;
+      document.body.classList.remove('talking');
+      mode = 'play';
+      afterTalk?.();
+      return;
+    }
+    $('#talk p').textContent = lines.shift();
+    $('#talk button').textContent = lines.length ? 'Next' : 'Okay!';
+    sfx.talk();
+  }
+  $('#talk button').onclick = nextLine;
+  function chat() {
+    if (quest === 'new') {
+      say(['Oh, a puppy! Did you see it? Last night, all the stars fell down.', 'I was baking a strawberry pie to cheer everyone up, but the wind blew my three strawberries away.', 'They landed somewhere on this island. Could you sniff them out for me?'], () => {
+        quest = 'looking';
+        berries.forEach((f) => { f.g.visible = true; });
+        $('#berries').hidden = false;
+        tip('Find 3 strawberries on this island for Mochi.');
+      });
+    } else if (quest === 'looking' && basket < 3) say([basket ? `You found ${basket} so far! Keep sniffing, good pup.` : 'Any luck? Try around the back of the cottage, and near the edge of the island.']);
+    else if (quest === 'looking') {
+      say(['You found all three! Now everyone can have pie.', 'Here, take this. It fell right into my flour. I think it belongs in the sky.'], () => {
+        quest = 'done';
+        $('#berries').hidden = true;
+        happyUntil = clock + 4;
+        const gift = makeStar(3.4, 2.6, -27, 9);
+        stars.push(gift);
+        collect(gift);
+      });
+    } else say([found === TOTAL ? 'Look at that sky! You did it, little one.' : 'The pie smells so good! Did you check on top of the cottage? I saw something shiny.']);
+  }
+  function collect(s) {
+    s.got = 0.001;
+    burst(s.g.position.x, s.g.position.y, s.g.position.z, 12, '#ffe08a', 2.6);
+    gotStar();
+  }
+  const nearMochi = () => Math.hypot(b.x - 3.4, b.z + 27) < 2.5 && b.y < 1.5;
+  let woofTimer = 0;
+  function act() {
+    if (mode === 'talk') return nextLine();
+    if (mode !== 'play' && mode !== 'won') return;
+    if (nearMochi() && mode === 'play' && b.grounded) return chat();
+    pup.bark(); sfx.bark(); woofTimer = 0.7;
+  }
+
+  // ---- Controls: keyboard, mouse and touch
+  const keys = new Set(), stick = { x: 0, y: 0, id: null }, look = { id: null, x: 0, y: 0 };
+  let yaw = 0, pitch = 0.36, handsOff = 0;
+  const jumpDown = () => { if (mode === 'talk') nextLine(); else { wantJump = 0.13; b.held = true; } };
+  const jumpUp = () => { b.held = false; };
+  addEventListener('keydown', (e) => {
+    if (mode === 'menu' || e.ctrlKey || e.metaKey || e.altKey) return;
+    const onButton = e.target.closest?.('button');
+    if (onButton && (e.code === 'Enter' || (mode === 'won' && !$('#win').hidden) || (e.code === 'Space' && mode === 'talk'))) return;
+    if (/^(Arrow|Space)/.test(e.code)) e.preventDefault();
+    if (e.repeat) return;
+    keys.add(e.code);
+    if (e.code === 'Space') jumpDown();
+    if (e.code === 'KeyE' || e.code === 'Enter') act();
+  });
+  addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'Space') jumpUp(); });
+  addEventListener('blur', () => { keys.clear(); jumpUp(); });
+
+  const useTouch = () => document.body.classList.add('touch');
+  if (matchMedia('(pointer: coarse)').matches) useTouch();
+  addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') useTouch(); });
+  const knob = $('#stick i'), pad = $('#stick');
+  const steer = (e) => {
+    const r = pad.getBoundingClientRect(), dx = (e.clientX - r.x - r.width / 2) / 46, dy = (e.clientY - r.y - r.height / 2) / 46;
+    const k = Math.max(1, Math.hypot(dx, dy));
+    stick.x = dx / k; stick.y = dy / k;
+    knob.style.transform = `translate(${stick.x * 40}px, ${stick.y * 40}px)`;
+  };
+  canvas.addEventListener('pointerdown', (e) => {
+    if (mode === 'menu') return;
+    if (mode === 'talk') return nextLine();
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
+    if (e.pointerType === 'touch' && e.clientX < innerWidth * 0.45 && stick.id === null) { stick.id = e.pointerId; steer(e); }
+    else if (look.id === null) Object.assign(look, { id: e.pointerId, x: e.clientX, y: e.clientY });
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerId === stick.id) steer(e);
+    else if (e.pointerId === look.id) {
+      yaw -= (e.clientX - look.x) * 0.006;
+      pitch = clamp(pitch + (e.clientY - look.y) * 0.004, 0.12, 1.1);
+      look.x = e.clientX; look.y = e.clientY;
+      handsOff = 1.6;
+    }
+  });
+  const lift = (e) => {
+    if (e.pointerId === stick.id) { stick.id = null; stick.x = stick.y = 0; knob.style.transform = ''; }
+    if (e.pointerId === look.id) look.id = null;
+  };
+  canvas.addEventListener('pointerup', lift);
+  canvas.addEventListener('pointercancel', lift);
+  $('#jump').addEventListener('pointerdown', (e) => { e.preventDefault(); jumpDown(); });
+  for (const type of ['pointerup', 'pointercancel', 'pointerleave']) $('#jump').addEventListener(type, jumpUp);
+  $('#act').addEventListener('pointerdown', (e) => { e.preventDefault(); act(); });
+
+  let sound = true;
+  $('#sound').onclick = (e) => {
+    sound = !sound;
+    setSound(sound);
+    e.currentTarget.textContent = sound ? 'Sound on' : 'Sound off';
+    e.currentTarget.setAttribute('aria-pressed', sound);
+    e.currentTarget.blur();
+  };
+  $('#play').onclick = () => {
+    wake();
+    document.body.classList.remove('menu');
+    mode = 'play'; startedAt = performance.now(); facing = Math.PI - 0.3;
+    $('#play').blur();
+    tip('Something is glowing under the arch. Go and get it!', 7);
+  };
+  $('#stay').onclick = () => { $('#win').hidden = true; mode = 'play'; $('#stay').blur(); };
+  $('#again').onclick = () => location.reload();
+
+  // ---- Screen
   const resize = () => {
     renderer.setSize(innerWidth, innerHeight, false);
     camera.aspect = innerWidth / innerHeight;
-    portrait = camera.aspect < 1;
-    camera.fov = portrait ? 64 : 45;
+    camera.fov = camera.aspect < 1 ? 66 : 50;
     camera.updateProjectionMatrix();
   };
   addEventListener('resize', resize);
   resize();
-
-  const progress = () => THREE.MathUtils.clamp(scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight), 0, 1) * LAST;
-  const panels = [...document.querySelectorAll('.panel')].map((el) => ({ el, from: +el.dataset.from, to: +el.dataset.to }));
-  const mouse = { x: 0, y: 0, sx: 0, sy: 0 };
-  addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'touch' || calm) return;
-    mouse.x = e.clientX / innerWidth - 0.5; mouse.y = e.clientY / innerHeight - 0.5;
-  });
-
-  // Click the dog, get hearts
-  const ray = new THREE.Raycaster(), point = new THREE.Vector2();
-  const overDog = (e) => {
-    point.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
-    ray.setFromCamera(point, camera);
-    return shown > 0.72 && shown < 1.1 && ray.intersectObject(cottage.dog, true).length > 0;
-  };
-  const target = new THREE.Sphere(new THREE.Vector3(), 0.55);
-  const overTreat = (e) => {
-    if (shown < 1.32 || shown > 1.95) return null;
-    point.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
-    ray.setFromCamera(point, camera);
-    // A round target, so taps don't slip through a donut hole
-    return garden.treats.find((f) => {
-      f.mesh.getWorldPosition(target.center).y += 0.45;
-      return f.open === 1 && ray.ray.intersectsSphere(target);
-    });
-  };
-  const loveGeo = heartGeo(0.26, 0.2), loveMat = mat(C.rose, { emissive: C.rose, emissiveIntensity: 0.3 });
-  canvas.addEventListener('pointermove', (e) => { canvas.style.cursor = overDog(e) || overTreat(e) ? 'pointer' : ''; });
-  canvas.addEventListener('click', (e) => {
-    const treat = overTreat(e);
-    if (treat) treat.hop = 1;
-    if (!overDog(e)) return;
-    gsap.fromTo(cottage.dog.rotation, { z: 0 }, { z: 0.09, duration: 0.09, yoyo: true, repeat: 5 });
-    const at = cottage.dog.getWorldPosition(new THREE.Vector3());
-    for (let i = 0; i < 7; i++) {
-      const h = add(scene, loveGeo, loveMat, at.x, at.y + 0.6, at.z + 0.3);
-      h.castShadow = false;
-      h.scale.setScalar(0.01);
-      const t = 1.1 + Math.random() * 0.7;
-      gsap.to(h.position, { x: at.x + (Math.random() - 0.5) * 2, y: at.y + 1.7 + Math.random(), duration: t, ease: 'power2.out' });
-      gsap.timeline({ onComplete: () => h.removeFromParent() })
-        .to(h.scale, { x: 1, y: 1, z: 1, duration: 0.3, ease: 'back.out(3)' })
-        .to(h.scale, { x: 0, y: 0, z: 0, duration: 0.3 }, t - 0.3);
-    }
-  });
-
-  // Skill names and project cards appear by themselves as you arrive
-  const labels = garden.treats.map((f) => {
-    const el = document.createElement('span');
-    el.className = 'skill';
-    el.textContent = f.skill;
-    document.querySelector('#skills').append(el);
-    return el;
-  });
-  const beds = [...document.querySelectorAll('.bed')], cards = [...document.querySelectorAll('.card:not(.story)')];
-  const stories = [...document.querySelectorAll('.story')], steps = [...document.querySelectorAll('.steps li')];
-  const nearest = (stops, reach) => stops.findIndex((s) => Math.abs(shown - s) < reach);
-  const spot = new THREE.Vector3();
-
-  // Menu
-  const links = [...document.querySelectorAll('[data-go]')];
-  links.forEach((a) => {
-    a.onclick = () => scrollTo({ top: (a.dataset.go / LAST) * (document.documentElement.scrollHeight - innerHeight), behavior: calm ? 'auto' : 'smooth' });
-  });
-  const fogPink = new THREE.Color('#ffdbe6'), fogGold = new THREE.Color('#ffe3cf'), sunPink = new THREE.Color('#ffe9cf'), sunGold = new THREE.Color('#ffd49a');
-  const fogNight = new THREE.Color('#8a6cab'), sunNight = new THREE.Color('#b9b8ff'), dayAir = new THREE.Color('#fff4fb'), nightAir = new THREE.Color('#c3b4f5');
-
-  let doors = -1, settling = true;
-  let shown = progress(), typedAt = null, last = performance.now();
-  const eyeAt = new THREE.Vector3(), aimAt = new THREE.Vector3(), o = new THREE.Object3D();
-  const clock = { t: 0 };
-
-  // If a device struggles, trade a little sharpness for smoothness
-  const best = renderer.getPixelRatio();
-  let ratio = best, ceiling = best, frames = 0, since = 0, tick = 0, redraw = true;
-  const setRatio = (r) => {
-    ratio = r;
-    renderer.setPixelRatio(r);
-    renderer.setSize(innerWidth, innerHeight, false);
-  };
-  function adapt(now) {
-    if (settling) since = now + 800; // the opening is not a fair test
-    if (now < since) { frames = 0; return; }
+  let frames = 0, since = performance.now() + 1500, ratio = renderer.getPixelRatio();
+  function adapt(now) { // trade a little sharpness for smoothness on slower devices
+    if (now < since) return;
     frames++;
-    const span = now - since;
-    if (span < 1500) return;
-    const fps = (frames * 1000) / span;
-    if (fps > 5 && fps < 42 && ratio > 0.8) {
-      ceiling = ratio * 0.95; // do not climb back to a size that was too slow
-      setRatio(Math.max(0.8, ratio * 0.87));
-    } else if (fps > 56 && ratio * 1.08 < ceiling) setRatio(ratio * 1.08);
-    frames = 0;
-    since = now;
+    if (now - since < 1500) return;
+    const fps = (frames * 1000) / (now - since);
+    if (fps > 5 && fps < 42 && ratio > 0.8) { ratio = Math.max(0.8, ratio * 0.86); renderer.setPixelRatio(ratio); resize(); }
+    frames = 0; since = now;
   }
   document.addEventListener('visibilitychange', () => { frames = 0; since = performance.now() + 1000; });
+
+  // ---- Every frame
+  const eye = new THREE.Vector3(0, 6, 24), aim = new THREE.Vector3(0, 3, 0), want = new THREE.Vector3(), spot = new THREE.Vector3(), o = new THREE.Object3D();
+  const canopy = new THREE.Vector3(), ray = new THREE.Ray(), hitAt = new THREE.Vector3();
+  const place = (el, x, y, z) => {
+    spot.set(x, y, z).project(camera);
+    el.style.transform = `translate(${(spot.x * 0.5 + 0.5) * innerWidth}px, ${(0.5 - spot.y * 0.5) * innerHeight}px) translate(-50%, -100%)`;
+    return spot.z < 1;
+  };
+  let clock = 0, last = performance.now(), near = 9, doors = 0, redraw = 3, gaze = b.y;
+
+  function control(dt) {
+    let mx = stick.x, my = -stick.y;
+    if (keys.has('KeyD') || keys.has('ArrowRight')) mx += 1;
+    if (keys.has('KeyA') || keys.has('ArrowLeft')) mx -= 1;
+    if (keys.has('KeyW') || keys.has('ArrowUp')) my += 1;
+    if (keys.has('KeyS') || keys.has('ArrowDown')) my -= 1;
+    const size = Math.hypot(mx, my);
+    if (size > 1) { mx /= size; my /= size; }
+    if (mode !== 'play') mx = my = 0;
+    const wx = mx * Math.cos(yaw) - my * Math.sin(yaw), wz = -mx * Math.sin(yaw) - my * Math.cos(yaw);
+
+    wantJump = Math.max(0, wantJump - dt);
+    const parts = Math.ceil(dt * 120);
+    for (let i = 0; i < parts; i++) {
+      coyote = b.grounded ? 0.1 : Math.max(0, coyote - dt / parts);
+      if (wantJump > 0 && coyote > 0 && mode === 'play') {
+        b.vy = JUMP; b.grounded = false; b.jumping = true;
+        wantJump = coyote = 0;
+        sfx.jump();
+      }
+      const e = move(b, solids, wx, wz, dt / parts);
+      if (e.landed > 5) { pup.land(e.landed); burst(b.x, b.y + 0.1, b.z, 6, '#f3e4ff', 1.3); }
+      if (e.bounced) { sfx.bounce(); e.bounced.squish = 1; pup.land(14); burst(b.x, b.y, b.z, 8, '#ffd3e2', 2); }
+    }
+    if (b.grounded) {
+      if (b.on.land) { // remember somewhere sensible to be carried back to
+        const d = Math.hypot(b.x - b.on.x, b.z - b.on.z);
+        if (d < b.on.r - 1) Object.assign(safe, { x: b.x, y: 0, z: b.z });
+      } else if (b.on.perch) Object.assign(safe, { x: b.on.x, y: b.on.y ?? b.on.top, z: b.on.z });
+    }
+    const speed = Math.hypot(b.vx, b.vz);
+    if (speed > 0.6 && Math.hypot(wx, wz) > 0.05) {
+      const turn = Math.atan2(Math.sin(Math.atan2(wx, wz) - facing), Math.cos(Math.atan2(wx, wz) - facing));
+      facing += turn * Math.min(1, dt * 13);
+      // The camera drifts round behind you, unless you are steering it or running towards it
+      handsOff = Math.max(0, handsOff - dt);
+      const off = Math.atan2(Math.sin(facing + Math.PI - yaw), Math.cos(facing + Math.PI - yaw));
+      if (!handsOff && look.id === null && Math.abs(off) < 2.5) yaw += off * dt * 1.05;
+    }
+    if (b.y < -7) {
+      sfx.fall();
+      carried = { t: 0, from: new THREE.Vector3(b.x, b.y, b.z) };
+      rescue.visible = true;
+    }
+    return speed / 6.8;
+  }
+
+  function ride(dt) { // a cloud brings you back
+    carried.t = Math.min(1, carried.t + dt / 1.5);
+    const k = carried.t * carried.t * (3 - 2 * carried.t);
+    b.x = carried.from.x + (safe.x - carried.from.x) * k;
+    b.z = carried.from.z + (safe.z - carried.from.z) * k;
+    b.y = carried.from.y + (safe.y + 0.6 - carried.from.y) * k + Math.sin(k * Math.PI) * 3.4;
+    b.vx = b.vy = b.vz = 0;
+    rescue.position.set(b.x, b.y - 0.35, b.z);
+    if (carried.t === 1) {
+      carried = null; rescue.visible = false;
+      burst(b.x, b.y - 0.3, b.z, 12, '#ffffff', 2.4);
+    }
+  }
 
   function frame(now) {
     adapt(now);
     const dt = Math.min((now - last) / 1000, 0.05);
     last = now;
-    if (!calm) clock.t += dt;
-    const t = clock.t;
-    const target = progress();
-    shown = calm ? target : THREE.MathUtils.damp(shown, target, 4.5, dt);
+    clock += dt;
+    const t = clock;
+    music();
 
-    const u = along(shown);
-    eye.getPoint(u, eyeAt);
-    aim.getPoint(u, aimAt);
-    mouse.sx = THREE.MathUtils.damp(mouse.sx, mouse.x, 3, dt);
-    mouse.sy = THREE.MathUtils.damp(mouse.sy, mouse.y, 3, dt);
-    if (portrait) {
-      // The text sits at the bottom on phones, so keep the house centred and higher up.
-      const inside = THREE.MathUtils.smoothstep(shown, 0.68, 0.85) * (1 - THREE.MathUtils.smoothstep(shown, 1, 1.12));
-      eyeAt.x *= 1 - inside; aimAt.x *= 1 - inside;
-      eyeAt.z += inside * 0.8; aimAt.y -= inside * 2.7;
-    }
-    // Beside a card the house sits off to one side. Shifting the lens, rather than
-    // turning the camera, keeps it square to the viewer.
-    const beside = THREE.MathUtils.smoothstep(shown, 2.02, 2.14) * (1 - THREE.MathUtils.smoothstep(shown, 3.52, 3.66));
-    if (portrait) eyeAt.z += beside * (1.9 + 2.4 * THREE.MathUtils.smoothstep(shown, 3.28, 3.42));
-    if (beside > 0) camera.setViewOffset(innerWidth, innerHeight, portrait ? 0 : -0.17 * beside * innerWidth, portrait ? 0.215 * beside * innerHeight : 0, innerWidth, innerHeight);
-    else if (camera.view) camera.clearViewOffset();
-    camera.position.set(eyeAt.x + mouse.sx * 0.9, eyeAt.y - mouse.sy * 0.5, eyeAt.z);
-    camera.lookAt(aimAt);
-    sky.position.copy(camera.position);
-
-    for (const { el, from, to } of panels) el.classList.toggle('on', shown > from && shown < to);
-
-    const gold = THREE.MathUtils.smoothstep(shown, 1.3, 2.1);
-    sky.material.uniforms.gold.value = gold;
-    scene.fog.color.lerpColors(fogPink, fogGold, gold);
-    sun.color.lerpColors(sunPink, sunGold, gold);
-
-    // Dusk falls at the lighthouse, and it is fully night by the post office
-    const night = THREE.MathUtils.smoothstep(shown, 2.64, 3.36), finale = THREE.MathUtils.smoothstep(shown, 3.56, LAST);
-    sky.material.uniforms.night.value = night;
-    scene.fog.color.lerp(fogNight, night);
-    scene.fog.near = 34 + finale * 90; scene.fog.far = 120 + finale * 190;
-    sun.color.lerp(sunNight, night);
-    sun.intensity = 2.3 - night * 1.25;
-    ambient.intensity = 2.55 - night * 1.15;
-    ambient.color.lerpColors(dayAir, nightAir, night);
-    cloudMat.emissiveIntensity = 0.32 - night * 0.22;
-    document.body.classList.toggle('night', night > 0.45);
-    heavens.tick(t, night, camera, finale);
-    const reached = shown < LAMP ? 0 : Math.min(MILESTONES, 1 + Math.floor((shown - LAMP) / 0.06));
-    steps.forEach((li, i) => { li.classList.toggle('lit', i < reached); li.classList.toggle('now', i === reached - 1 && shown < 3.2); });
-    lighthouse.tick(t, dt, reached, night, calm);
-    post.tick(t, THREE.MathUtils.smoothstep(shown, 3.32, 3.42));
-    stories.forEach((el) => {
-      const on = shown > +el.dataset.from && shown < +el.dataset.to;
-      if (el.inert === on || el.classList.contains('on') !== on) { el.inert = !on; el.classList.toggle('on', on); }
+    steps.forEach((s) => {
+      s.dip = damp(s.dip, b.on === s.solid && b.grounded ? 0.14 : 0, 8, dt);
+      const y = s.y + (calm ? 0 : Math.sin(t * 1.1 + s.i * 1.3) * 0.1) - s.dip;
+      s.g.position.y = s.solid.top = y;
+      s.solid.bottom = y - 0.6;
     });
-    // The shadow map covers half the village at a time
-    const half = shown > 2.68 ? 126 : 36;
-    if (sun.target.position.x !== half) {
-      sun.target.position.x = half; sun.position.x = half - 72;
-      redraw = true;
-    }
+    let speed = 0;
+    if (carried) ride(dt); else if (mode !== 'menu') speed = control(dt);
 
-    // Front of the cottage opens, then the laptop starts typing
-    const opening = THREE.MathUtils.smootherstep(shown, 0.62, 0.8);
-    if (settling || Math.abs(opening - doors) > 0.0005) {
-      cottage.open(opening);
-      doors = opening;
-      redraw = true;
-    }
-    if (shown > 0.72) { typedAt ??= now; cottage.type(calm ? 999 : (now - typedAt) / 55); }
+    pup.root.position.set(b.x, b.y, b.z);
+    if (mode === 'talk') facing += Math.atan2(Math.sin(Math.atan2(3.4 - b.x, -27 - b.z) - facing), Math.cos(Math.atan2(3.4 - b.x, -27 - b.z) - facing)) * Math.min(1, dt * 8);
+    pup.root.rotation.y = facing;
+    pup.tick(t, dt, Math.min(1, speed), b.grounded || !!carried, b.vy);
+    const floor = groundAt(solids, b.x, b.y, b.z).top;
+    shade.visible = floor > -50 && !carried;
+    shade.position.set(b.x, floor + 0.03, b.z);
+    shade.scale.setScalar(clamp(1 - (b.y - floor) * 0.12, 0.35, 1));
+
+    // Stars and berries
+    const reach = (g, r) => Math.hypot(g.position.x - b.x, g.position.y - (b.y + 0.6), g.position.z - b.z) < r;
+    stars.forEach((s) => {
+      if (!s.g.visible) return;
+      s.g.rotation.y = t * 1.6 + s.i;
+      if (!s.got) {
+        s.g.position.y = s.y + Math.sin(t * 2 + s.i) * 0.12;
+        if (mode === 'play' && !carried && reach(s.g, 1.15)) collect(s);
+      } else { // off it goes, back to the sky
+        s.got += dt;
+        s.g.rotation.y = t * 14;
+        s.g.position.y += dt * (3 + s.got * 26);
+        s.g.scale.setScalar(Math.max(0.01, 1.25 - s.got * 0.6));
+        if (s.got > 1.7) s.g.visible = false;
+      }
+    });
+    berries.forEach((f) => {
+      if (!f.g.visible) return;
+      f.g.rotation.y = t; f.g.position.y = f.y + Math.sin(t * 2.4 + f.g.position.x) * 0.07;
+      if (mode === 'play' && !carried && reach(f.g, 1.05)) {
+        f.g.visible = false; basket++;
+        $('#berries b').textContent = basket;
+        pop($('#berries')); sfx.berry();
+        burst(f.g.position.x, f.g.position.y, f.g.position.z, 8, '#ff9dbb', 2);
+        if (basket === 3) tip('That is all of them! Take them back to Mochi.');
+      }
+    });
+
+    // Mochi watches you go by
+    const look2 = Math.atan2(b.x - 3.4, b.z + 27), closeBy = Math.hypot(b.x - 3.4, b.z + 27) < 9;
+    const goal = closeBy ? look2 : -0.4;
+    mochi.root.rotation.y += Math.atan2(Math.sin(goal - mochi.root.rotation.y), Math.cos(goal - mochi.root.rotation.y)) * Math.min(1, dt * 5);
+    mochi.tick(t, t < happyUntil && !calm);
+
+    // The cottage opens up when you come near
+    const by = Math.abs(b.x) < 5 && b.z < -27.5 && b.z > -40 && b.y < 3 ? 1 : 0;
+    const swing = damp(doors, by, 4, dt);
+    if (Math.abs(swing - doors) > 0.0004) { doors = swing; cottage.open(doors); redraw = 2; }
+    cottage.type(doors > 0.5 ? (cottage.typed = (cottage.typed ?? 0) + dt * 14) : 1);
     cottage.tick(t);
-    lane.tick(t);
-    if (garden.tick(t, dt, eyeAt.x, shown > 1.2, calm)) redraw = true;
-    camera.updateMatrixWorld();
-    const bed = nearest(bedStops, 0.06), house = nearest(houseStops, 0.085);
-    beds.forEach((el, i) => el.classList.toggle('on', i === bed));
-    garden.treats.forEach((f, i) => {
-      const on = f.bed === bed && f.open > 0.5;
-      labels[i].classList.toggle('on', on);
-      if (f.bed !== bed) return;
-      spot.copy(f.at).project(camera);
-      labels[i].style.transform = `translate(${(spot.x * 0.5 + 0.5) * innerWidth}px, ${(0.5 - spot.y * 0.5) * innerHeight}px) translate(-50%, -50%)`;
+    bouncers.forEach((c) => {
+      c.squish = damp(c.squish, 0, 5, dt);
+      const k = c.squish * Math.cos(c.squish * 14);
+      c.g.scale.set(1 + k * 0.18, 1 - k * 0.3, 1 + k * 0.18);
     });
-    lane.houses.forEach((h, i) => {
-      const goal = +(house === i);
-      if (cards[i].inert === !!goal) { cards[i].inert = !goal; cards[i].classList.toggle('on', !!goal); }
-      if (h.open === goal) return;
-      const next = calm ? goal : THREE.MathUtils.damp(h.open, goal, 5, dt);
-      lane.set(i, Math.abs(next - goal) < 0.002 ? goal : next);
-      redraw = true;
-    });
-    const here = shown > 3.6 ? -1 : shown > 3.26 ? 4 : shown > 2.7 ? 3 : shown > 2 ? 2 : shown > 1.3 ? 1 : shown > 0.7 ? 0 : -1;
-    links.forEach((a, i) => (i === here ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
-
     gate.sign.rotation.x = Math.sin(t * 1.1) * 0.05;
-    keys.forEach((k, i) => {
-      // Each key dips as you pass over it
-      const near = Math.max(0, 1 - Math.abs(eyeAt.z - 5 - k.position.z) / 1.8);
-      k.position.y = Math.sin(t * 1.2 + i * 0.8) * 0.09 - near * 0.28;
-    });
-    drift.position.x = Math.sin(t * 0.05) * 3;
-    farIslands.forEach((g, i) => { g.position.y = g.userData.y + Math.sin(t * 0.4 + i * 2) * 0.35; });
-    flies.forEach((f) => {
-      const a = t * 0.5 + f.i * 2;
-      f.g.position.set(f.x + Math.sin(a) * 1.5, f.y + Math.sin(a * 2.3) * 0.4, f.z + Math.cos(a * 0.8) * 1.4);
-      f.g.rotation.y = a;
-      const flap = Math.sin(t * 14 + f.i) * 0.9;
-      f.a.rotation.z = flap; f.b.rotation.z = -flap;
-    });
-    for (let i = 0; i < count; i++) {
-      const b = bits[i];
-      b.y -= b.v * dt;
-      if (b.y < -3) b.y = 10;
-      // Petals wrap around, so they follow you across every island
-      const wrap = (v, from, size) => from + THREE.MathUtils.euclideanModulo(v - from, size);
-      o.position.set(wrap(b.x + Math.sin(t * 0.6 + b.w) * 1.2, eyeAt.x - 15, 30), b.y, wrap(b.z, eyeAt.z - 32, 34));
-      o.rotation.set(t * b.v * 2 + b.w, t + b.w, 0);
-      // Fade out petals that drift right up to the lens
-      o.scale.setScalar(b.s * THREE.MathUtils.smoothstep(o.position.distanceTo(camera.position), 2.5, 5));
-      o.updateMatrix();
-      petals.setMatrixAt(i, o.matrix);
+    far.forEach((f) => { f.holder.position.y = f.y + Math.sin(t * 0.4 + f.i * 2) * 0.35; });
+    lanterns.tick(t, dt);
+
+    // Camera
+    const upright = camera.aspect < 1;
+    if (mode === 'menu') {
+      const a = calm ? 0.3 : Math.sin(t * 0.12) * 0.45;
+      eye.set(Math.sin(a) * 21, 6.2, Math.cos(a) * 21);
+      aim.set(0, upright ? 3.2 : 4.4, 0);
+    } else {
+      // Look at the ground you came from while jumping, so the view stays steady
+      gaze = damp(gaze, b.y, b.grounded || b.y < gaze || b.y > gaze + 2.2 ? 7 : 1.2, dt);
+      const talking = mode === 'talk', won = mode === 'won';
+      let away = talking ? 5.4 : won ? 12 : upright ? 9.5 : 8.2;
+      const tilt = won ? 0.02 : talking ? 0.3 : pitch;
+      want.set(b.x, gaze + 1.3, b.z);
+      const dir = spot.set(Math.sin(yaw) * Math.cos(tilt), Math.sin(tilt), Math.cos(yaw) * Math.cos(tilt)).clone();
+      // Come closer rather than end up behind a wall or under the roof
+      for (let d = 1.5; d < away; d += 0.35) {
+        const x = want.x + dir.x * d, y = want.y + dir.y * d, z = want.z + dir.z * d;
+        const inRoof = Math.abs(x) < 3.5 && Math.abs(z + 36.5) < 2.8 && y > 3 && y < 6.3 - Math.abs(x) * 0.833 && b.y < 3;
+        if (inRoof || solids.some((s) => s.wall && y < s.top && Math.abs(x - s.x) < s.hw + 0.3 && Math.abs(z - s.z) < s.hd + 0.3)) { away = Math.max(2.4, d - 0.4); break; }
+      }
+      near = damp(near, away, away < near ? 12 : 3, dt);
+      const follow = 1 - Math.exp(-10 * dt);
+      aim.lerp(want, carried ? follow * 0.5 : follow);
+      if (won) aim.y += 0.35;
+      want.copy(aim).addScaledVector(dir, near);
+      eye.lerp(want, 1 - Math.exp(-9 * dt));
+      eye.y = Math.max(eye.y, groundAt(solids, eye.x, Math.min(eye.y, 1), eye.z).top + 0.5);
     }
-    petals.instanceMatrix.needsUpdate = true;
-    const show = shown > 0.62;
-    if (later.visible !== show) redraw = true;
-    later.visible = show;
-    shore.visible = shown > 2.45;
-    farIslands[1].visible = shown < 2.5; // the real lighthouse takes over
-    farIslands.at(-1).visible = !show; // stands in for the garden until then
-    // Shadows are the priciest part, so refresh them at most every third frame
-    if (redraw && ++tick % 3 === 0) { renderer.shadowMap.needsUpdate = true; redraw = false; }
+    camera.position.copy(eye);
+    camera.lookAt(aim);
+    camera.updateMatrixWorld();
+
+    // Trees duck out of the way when they block the view
+    const gap = eye.distanceTo(aim);
+    ray.origin.copy(eye); ray.direction.copy(aim).sub(eye).normalize();
+    trees.forEach((f) => {
+      let hide = false;
+      if (mode !== 'menu') {
+        canopy.set(f.x, 2.9 * f.s, f.z);
+        ray.closestPointToPoint(canopy, hitAt);
+        hide = hitAt.distanceTo(canopy) < 1.7 * f.s && hitAt.distanceTo(eye) < gap - 0.4;
+      }
+      const size = damp(f.size, hide ? 0.22 : 1, 9, dt);
+      if (Math.abs(size - f.size) > 0.0005) { f.size = size; f.g.scale.setScalar(f.s * size); redraw = 2; }
+    });
+
+    // Light
+    sky.tick(t, dt, camera);
+    const glowUp = sky.bright;
+    ambient.intensity = 1.9 + glowUp * 0.55;
+    sun.intensity = 1.6 + glowUp * 0.5;
+    scene.fog.color.setRGB(0.6 + glowUp * 0.12, 0.44 - glowUp * 0.05, 0.68);
+    flies.forEach((f, i) => {
+      o.position.set(f.x + Math.sin(t * 0.7 + f.w) * 0.9, f.y + Math.sin(t * 1.3 + f.w * 2) * 0.35, f.z + Math.cos(t * 0.6 + f.w) * 0.9);
+      o.scale.setScalar(0.6 + 0.6 * Math.abs(Math.sin(t * 1.5 + f.w)));
+      o.updateMatrix();
+      lights.setMatrixAt(i, o.matrix);
+    });
+    lights.instanceMatrix.needsUpdate = true;
+    bits.forEach((p, i) => {
+      if (p.life <= 0 && !p.dirty) return;
+      p.life -= dt * 1.7; p.dirty = p.life > 0;
+      p.v.y -= dt * 4;
+      p.p.addScaledVector(p.v, dt);
+      o.position.copy(p.p);
+      o.scale.setScalar(Math.max(0.0001, p.life) * p.s);
+      o.updateMatrix();
+      bitMesh.setMatrixAt(i, o.matrix);
+      bitMesh.instanceMatrix.needsUpdate = true;
+    });
+
+    // Words over the world
+    if (tipTimer > 0 && (tipTimer -= dt) <= 0) $('#tip').classList.remove('on');
+    const bubble = $('#bubble'), close = nearMochi(), asking = quest === 'new' || (quest === 'looking' && basket === 3);
+    const words = close ? (document.body.classList.contains('touch') ? 'Tap Talk' : 'Press E to talk') : '!';
+    if (bubble.textContent !== words) bubble.textContent = words;
+    bubble.classList.toggle('ask', !close);
+    const seen = place(bubble, 3.4, 2.75, -27);
+    bubble.classList.toggle('on', mode === 'play' && seen && (close || (asking && Math.hypot(b.x - 3.4, b.z + 27) < 26)));
+    const action = close && mode === 'play' ? 'Talk' : 'Bark';
+    if ($('#act').textContent !== action) $('#act').textContent = action;
+    woofTimer -= dt;
+    $('#woof').classList.toggle('on', woofTimer > 0);
+    if (woofTimer > -0.3) place($('#woof'), b.x, b.y + 1.7, b.z);
+
+    if (redraw > 0) { renderer.shadowMap.needsUpdate = true; redraw--; }
     renderer.render(scene, camera);
   }
 
-  // ---- Opening: clouds part, then the village pops up piece by piece
-  if (calm || shown > 0.05) {
-    curtains.forEach((g) => { g.visible = false; });
-    requestAnimationFrame(() => requestAnimationFrame(() => { settling = false; }));
-  } else {
-    const tl = gsap.timeline({ onComplete: () => { settling = false; } });
-    curtains.forEach((g, i) => tl.to(g.position, { x: i ? 26 : -26, duration: 2.8, ease: 'power2.inOut', onComplete: () => { g.visible = false; } }, 0.15));
-    [...gate.pops, ...cottage.pops].forEach((g, i) => {
-      const { x, y, z } = g.scale;
-      g.scale.setScalar(0.001);
-      tl.to(g.scale, { x, y, z, duration: 0.95, ease: 'back.out(1.7)' }, 0.9 + i * 0.07);
-    });
-  }
-  if (import.meta.env.DEV) window.__village = { renderer, scene, camera };
+  if (import.meta.env.DEV) window.__game = { b, stars, berries, renderer, solids, get mode() { return mode; }, get found() { return found; }, get quest() { return quest; }, get yaw() { return yaw; }, set yaw(v) { yaw = v; } };
+  $('#play').disabled = false;
+  $('#play').textContent = 'Play';
   renderer.setAnimationLoop(frame);
-}
-
-// Later chapters, seen far off in the mist
-function buildDistance(scene) {
-  return [[-30, 3, -62, 6], [24, 7, -84, 7], [-13, 10, -98, 6], [52, 5, -88, 6], [94, 3, -70, 6], [40, -1, -48, 5]].map(([x, y, z, r], i) => {
-    const holder = new THREE.Group();
-    holder.position.set(x, y, z);
-    holder.userData.y = y;
-    const land = island(holder, r, 0, 0, r * 0.9);
-    if (i === 1) {
-      add(land, rod(0.9, 1.4, 7), C.white, 0, 3.5, 0);
-      for (const h of [1.6, 4.2]) add(land, rod(1.38 - h * 0.07, 1.45 - h * 0.07, 1), C.rose, 0, h, 0);
-      add(land, rod(0.75, 0.75, 1), C.butter, 0, 7.4, 0);
-      add(land, new THREE.ConeGeometry(1.2, 1.3, 20), C.rose, 0, 8.5, 0);
-    } else {
-      for (let k = 0; k < 3; k++) {
-        const hx = (k - 1) * r * 0.5, hz = (k % 2) * 1.5, c = pick([C.lavender, C.rose, C.mint]);
-        add(land, rod(0.95, 0.95, 1.7), C.cream, hx, 0.85, hz);
-        add(land, new THREE.ConeGeometry(1.45, 1.7, 20), c, hx, 2.5, hz);
-      }
-    }
-    bake(land);
-    scene.add(holder);
-    return holder;
-  });
 }

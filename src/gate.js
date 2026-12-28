@@ -1,10 +1,10 @@
-// Stop 1: the gate, and the keycap path that leads away from it.
+// The first island: Flower Gate.
 import * as THREE from 'three';
 import { C, add, bake, ball, box, drawn, flowers, island, keycap, label, mat, mushroom, pick, rand, rod, scatter, tree } from './kit.js';
 
-export function buildGate(scene) {
+export function buildGate(scene, solids) {
   const land = island(scene, 10, 0, 0);
-  const pops = [];
+  const trees = [];
 
   // Pillars and arch
   const gate = new THREE.Group();
@@ -37,16 +37,15 @@ export function buildGate(scene) {
   const words = drawn(1024, 300, (c, w, h) => {
     c.clearRect(0, 0, w, h);
     c.font = "600 150px 'DynaPuff Variable'"; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fffaf2';
-    c.fillText('hello, world', w / 2, h / 2);
+    c.fillText('Starlight', w / 2, h / 2);
   });
   const face = add(sign, new THREE.PlaneGeometry(2.9, 0.85), new THREE.MeshLambertMaterial({ map: words, transparent: true }), 0, -1.45, 0.09);
   face.castShadow = false;
   gate.add(sign);
   land.add(gate);
-  pops.push(gate);
 
   // Code bunting from each pillar to a post
-  const marks = ['</>', '{ }', ';', '=>', '( )', '&&'];
+  const marks = ['\u2665', '\u2605', '\u2665', '\u2605', '\u2665', '\u2605'];
   const flagColors = [C.rose, C.lavender, C.mint, C.butter, C.sky];
   for (const s of [-1, 1]) {
     const g = new THREE.Group();
@@ -60,12 +59,11 @@ export function buildGate(scene) {
       const p = line.getPoint((i + 0.6) / 6.2);
       const shape = new THREE.Shape([[-0.3, 0], [0.3, 0], [0, -0.72]].map(([a, b]) => new THREE.Vector2(a, b)));
       const flag = add(g, new THREE.ExtrudeGeometry(shape, { depth: 0.04, bevelEnabled: false }), flagColors[(i + (s > 0 ? 2 : 0)) % 5], p.x, p.y, p.z);
-      const text = label(marks[i], 0.4, C.ink, "500 92px 'DM Mono'");
+      const text = label(marks[i], 0.4, C.ink, "700 110px 'Nunito Variable'");
       text.position.set(0, -0.23, 0.05);
       flag.add(text);
     }
     land.add(bakeKeepLabels(g));
-    pops.push(g);
   }
 
   // Picket fence around the front
@@ -75,18 +73,24 @@ export function buildGate(scene) {
     if (Math.abs(a - Math.PI / 2) < 0.36) continue;
     pickets.push({ p: [Math.cos(a) * 8.6, 0.38, Math.sin(a) * 8.6], r: [0, -a + Math.PI / 2, 0], c: C.white });
   }
+  for (const { p } of pickets) solids.push({ x: p[0], z: p[2], r: 0.16, top: 0.8 });
+  for (const s of [-1, 1]) {
+    solids.push({ x: s * R, z: 0, hw: 0.45, hd: 0.45, top: 9 });
+    solids.push({ x: s * 7.6, z: 0.9, r: 0.14, top: 2.9 });
+  }
   const fence = new THREE.Group();
   scatter(fence, box(0.24, 0.85, 0.1, 0.05), mat(C.white), pickets);
   land.add(fence);
-  pops.push(fence);
 
-  for (const [x, z, s] of [[-6.2, -3, 1.35], [6.4, -3.4, 1.5], [-4.6, -6.6, 1], [5, -6.8, 0.9], [-7.6, 2.2, 0.85]]) pops.push(tree(land, x, z, s));
-  for (const [x, z, s, c] of [[-2.6, 4.4, 1.1, C.rose], [-3.2, 4.9, 0.7, C.lavender], [3.4, 4.2, 0.9, C.lavender], [5.8, 2.6, 1.2, C.rose]]) pops.push(mushroom(land, x, z, s, c));
+  for (const [x, z, s] of [[-6.2, -3, 1.35], [6.4, -3.4, 1.5], [-4.6, -6.6, 1], [5, -6.8, 0.9], [-7.6, 2.2, 0.85]]) {
+    trees.push({ g: tree(land, x, z, s), x, z, s });
+    solids.push({ x, z, r: 0.3 * s, top: 9 });
+  }
+  for (const [x, z, s, c] of [[-2.6, 4.4, 1.1, C.rose], [-3.2, 4.9, 0.7, C.lavender], [3.4, 4.2, 0.9, C.lavender], [5.8, 2.6, 1.2, C.rose]]) mushroom(land, x, z, s, c);
 
   const beds = new THREE.Group();
   flowers(beds, 190, 9.6, (x, z) => Math.abs(x) < 1.5 || (Math.abs(z) < 1 && Math.abs(x) < 3.6));
   land.add(beds);
-  pops.push(beds);
 
   // Path of blank keys through the gate
   const path = [];
@@ -94,7 +98,7 @@ export function buildGate(scene) {
     path.push({ p: [Math.sin(z * 0.8) * 0.25, 0.02, z], r: [0, Math.sin(z * 3) * 0.12, 0], c: pick([C.cream, '#ffe0ea', C.lilac, '#fff']) });
   scatter(land, keycap(1.05, 0.2), mat('#fff'), path);
 
-  return { land, pops, sign };
+  return { sign, trees };
 }
 
 function bakeKeepLabels(g) {
@@ -104,21 +108,4 @@ function bakeKeepLabels(g) {
   g.traverse((o) => o.isMesh && o.material.map && labels.push(o));
   labels.forEach((l) => g.attach(l));
   return bake(g);
-}
-
-// Seven big keys floating between the two islands
-export function buildKeys(scene) {
-  const tones = [C.rose, C.butter, C.mint, C.lavender, C.sky, C.blush, C.butter];
-  return [...'WELCOME'].map((letter, i) => {
-    const key = new THREE.Group();
-    add(key, keycap(1.65, 0.65), tones[i], 0, -0.3, 0);
-    const text = label(letter, 1.4, C.ink);
-    text.rotation.x = -Math.PI / 2;
-    text.position.y = 0.035;
-    key.add(text);
-    key.position.set(Math.sin(i * 1.1) * 0.7, 0, -11 - i * 1.68);
-    key.rotation.y = Math.sin(i * 2.3) * 0.12;
-    scene.add(key);
-    return key;
-  });
 }

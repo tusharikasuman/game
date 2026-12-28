@@ -2,152 +2,57 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Tusharika Suman</title>
-  <meta name="description" content="Tusharika Suman, computer science student building AI agents and software that checks its own facts." />
-  <meta name="theme-color" content="#ffd9e6" />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M3 16 16 4l13 12z' fill='%23f27fa5'/><rect x='7' y='15' width='18' height='13' rx='2' fill='%23fff6ea'/><path d='M13 28v-6a3 3 0 0 1 6 0v6z' fill='%2384cfa9'/></svg>" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Starlight Pup</title>
+  <meta name="description" content="A cosy little game about a puppy who brings the stars home." />
+  <meta name="theme-color" content="#6b5296" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 3l4 8.6 9.3 1.1-6.900 6.400 1.900 9.300L16 23.700 7.700 28.400l1.900-9.300L2.700 12.700l9.300-1.100z' fill='%23ffd36b' stroke='%23f0a83c' stroke-width='1.500' stroke-linejoin='round'/></svg>" />
   <link rel="stylesheet" href="/src/style.css" />
 </head>
-<body>
-  <canvas id="world" aria-hidden="true"></canvas>
+<body class="menu">
+  <canvas id="world" aria-label="Game world"></canvas>
 
-  <header class="bar">
-    <nav aria-label="Village">
-      <button type="button" data-go="1">About</button>
-      <button type="button" data-go="1.4">Skills</button>
-      <button type="button" data-go="2.14">Projects</button>
-      <button type="button" data-go="2.88">Journey</button>
-      <button type="button" data-go="3.46">Contact</button>
-    </nav>
-    <button id="quick-open" type="button">Quick view</button>
-  </header>
+  <section id="title">
+    <h1>Starlight Pup</h1>
+    <p>Last night, every star fell out of the sky.<br />Can you bring them home?</p>
+    <button id="play" class="big" type="button" disabled>Loading</button>
+    <ul class="keys">
+      <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows to run</li>
+      <li><kbd>Space</kbd> to jump</li>
+      <li><kbd>E</kbd> to talk or bark</li>
+    </ul>
+    <p class="thumbs">Left thumb to run, right thumb to look around</p>
+  </section>
 
-  <main id="story">
-    <section class="panel hero" data-from="-1" data-to="0.13">
-      <h1>Tusharika Suman</h1>
-      <p>I build AI agents, and software that checks its own facts.</p>
-    </section>
-    <p class="panel hint" data-from="-1" data-to="0.05">Scroll to come in</p>
+  <div id="hud">
+    <div class="count" id="stars"><span aria-hidden="true">★</span> <b>0</b> / <i>10</i></div>
+    <div class="count" id="berries" hidden><span aria-hidden="true">🍓</span> <b>0</b> / 3</div>
+    <button id="sound" type="button" aria-pressed="true">Sound on</button>
+  </div>
+  <p id="tip" role="status"></p>
+  <div id="bubble"></div>
+  <div id="woof">Woof!</div>
 
-    <section class="panel cottage" data-from="0.78" data-to="1.06">
-      <h2>Make yourself at home</h2>
-      <p>I'm a computer science student at SRM in Chennai, graduating in 2028 with a 9.09 CGPA so far.</p>
-      <p>In summer 2026 I interned on the agentic AI team at Sequel Strings AI, building multi-agent workflows for enterprise clients. On campus I'm Secretary of SQAC, our software quality community.</p>
-      <p class="aside">The dog is friendly. Go on, give it a pat.</p>
-    </section>
+  <div id="talk" hidden>
+    <strong></strong>
+    <p></p>
+    <button type="button">Next</button>
+  </div>
 
-    <section class="title bed">
-      <h2>Languages</h2>
-      <p>Welcome to my skill bakery. Pick a treat!</p>
-    </section>
-    <section class="title bed">
-      <h2>Web</h2>
-      <p>How I build sites and apps</p>
-    </section>
-    <section class="title bed">
-      <h2>AI</h2>
-      <p>What powers my projects</p>
-    </section>
-    <section class="title bed">
-      <h2>Data</h2>
-      <p>Where I keep everything</p>
-    </section>
-    <section class="title bed">
-      <h2>Tools</h2>
-      <p>What I work with</p>
-    </section>
-    <div id="skills" aria-hidden="true"></div>
+  <div id="touch">
+    <div id="stick"><i></i></div>
+    <button id="act" type="button">Bark</button>
+    <button id="jump" type="button">Jump</button>
+  </div>
 
-    <section class="panel title" data-from="1.96" data-to="2.05">
-      <h2>Project Lane</h2>
-      <p>Three things I've built</p>
-    </section>
-
-    <article class="card">
-      <h2>Policy Checker</h2>
-      <p>Answers questions about university policy, then checks every claim against the real documents.</p>
-      <p><strong>It cut made-up answers from 9.1% to 3.0%.</strong></p>
-      <p class="tech">Python, Ollama, ChromaDB, BM25, NLI, Streamlit</p>
-    </article>
-    <article class="card">
-      <h2>TruthTag</h2>
-      <p>Is that photo real? TruthTag spots deepfake images and tells you how sure it is.</p>
-      <p><strong>Results are locked on a blockchain,</strong> so nobody can quietly change them.</p>
-      <p class="tech">Python, AI/ML, blockchain, cryptography</p>
-      <a class="go" href="https://github.com/tusharikasuman/Truth-Tag" target="_blank" rel="noopener">See the code</a>
-    </article>
-    <article class="card">
-      <h2>PeerSwap+</h2>
-      <p>A desktop app where students log study sessions and watch their progress grow.</p>
-      <p><strong>Everyone gets a secure account</strong> with their own dashboard.</p>
-      <p class="tech">Java, Swing, Spring Boot, MySQL</p>
-      <a class="go" href="https://github.com/tusharikasuman/Peer2Swap" target="_blank" rel="noopener">See the code</a>
-    </article>
-
-    <article class="card story" data-from="2.8" data-to="3.22">
-      <h2>My journey</h2>
-      <ol class="steps">
-        <li><span>Jun 2024</span><strong>Talent acquisition intern</strong> AccuTree, Dubai</li>
-        <li><span>Aug 2024</span><strong>Started my B.Tech in CSE</strong> SRM, Chennai</li>
-        <li><span>2024-25</span><strong>First place at Techknow</strong> with an ionic thruster</li>
-        <li><span>May 2026</span><strong>Secretary of SQAC</strong> SRM's software quality community</li>
-        <li><span>Jun 2026</span><strong>Agentic AI intern</strong> Sequel Strings AI</li>
-      </ol>
-    </article>
-
-    <article class="card story" data-from="3.34" data-to="3.58">
-      <h2>Send me a letter</h2>
-      <p>Have a role, a project or an idea? I'd love to hear about it.</p>
-      <div class="acts">
-        <a class="go" href="mailto:tusharika.suman6@gmail.com">Email me</a>
-        <a href="https://linkedin.com/in/tusharikasuman" target="_blank" rel="noopener">LinkedIn</a>
-        <a href="https://github.com/tusharikasuman" target="_blank" rel="noopener">GitHub</a>
-      </div>
-    </article>
-
-    <section class="panel title end" data-from="3.76" data-to="9">
-      <h2>Thanks for visiting</h2>
-      <p>The lights are always on here.</p>
-      <button type="button" data-go="0">Walk it again</button>
-    </section>
-  </main>
-
-  <dialog id="quick" aria-labelledby="quick-title">
-    <button id="quick-close" type="button" aria-label="Close quick view">Close</button>
-    <h2 id="quick-title">Tusharika Suman</h2>
-    <p class="links">
-      <a href="mailto:tusharika.suman6@gmail.com">Email</a>
-      <a href="https://github.com/tusharikasuman" target="_blank" rel="noopener">GitHub</a>
-      <a href="https://linkedin.com/in/tusharikasuman" target="_blank" rel="noopener">LinkedIn</a>
-    </p>
-
-    <h3>Projects</h3>
-    <h4>Policy Verification &amp; Hallucination Detection <span>2026</span></h4>
-    <p>Answers questions about university policy, then checks every claim against the source text. Across 64 adversarial questions and 85 labelled claims, verification cut hallucinations from 9.1% to 3.0%.</p>
-    <p class="tech">Python, Ollama, ChromaDB, BM25, NLI, Streamlit</p>
-    <h4>TruthTag <span>2024</span></h4>
-    <p>Detects deepfake images with a confidence score, and stores image hashes on a blockchain ledger so validation is tamper-proof.</p>
-    <p class="tech">Python, AI/ML, blockchain, cryptography</p>
-    <h4>PeerSwap+ <span>2024</span></h4>
-    <p>A desktop app where students log study sessions and track progress, with secure accounts.</p>
-    <p class="tech">Java, Swing, Spring Boot, MySQL</p>
-
-    <h3>Experience</h3>
-    <h4>Summer Intern, Agentic AI Team <span>Jun to Jul 2026</span></h4>
-    <p>Sequel Strings AI Limited. Designed and built agentic AI systems for enterprise clients.</p>
-    <h4>Talent Acquisition Intern <span>Jun to Aug 2024</span></h4>
-    <p>AccuTree Project Management Services. Screened for 5+ roles at a time and coordinated 20+ interviews a month.</p>
-
-    <h3>Leadership</h3>
-    <p>Secretary, SQAC. Corporate Domain Member, SRM Placement Student Team. Formerly Event Coordinator, NSCC.</p>
-
-    <h3>Education</h3>
-    <p>B.Tech in Computer Science Engineering, SRM Institute of Science and Technology, 2024 to 2028. CGPA 9.09/10.</p>
-
-    <h3>Skills</h3>
-    <p>C, C++, Java, Python, SQL, JavaScript. React, Next.js, Node.js, Express, Spring Boot, Tailwind. Multi-agent workflows, RAG, hybrid search, NLI. MySQL, MongoDB, Supabase, ChromaDB.</p>
-  </dialog>
+  <section id="win" hidden>
+    <h2>The sky is glowing again!</h2>
+    <p></p>
+    <div>
+      <button id="stay" class="big" type="button">Keep exploring</button>
+      <button id="again" type="button">Play again</button>
+    </div>
+  </section>
 
   <script type="module" src="/src/main.js"></script>
 </body>

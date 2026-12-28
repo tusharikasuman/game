@@ -1,17 +1,17 @@
-// Stop 2: the cottage. Its front swings open like a dollhouse.
+// The second island: the pup's cottage. Its front swings open like a dollhouse.
 import * as THREE from 'three';
 import { C, add, bake, ball, box, drawn, flowers, heartGeo, island, keycap, mat, mushroom, pick, rand, rod, scatter, tree } from './kit.js';
 
 const W = 3, H = 3.2, RISE = 2.5, D = 2.4; // half width, wall height, roof rise, half depth
 
 const CODE = [
-  'const me = {',
-  '  name: "Tusharika",',
-  '  studies: "CSE @ SRM",',
-  '  builds: "AI agents",',
-  '  checksFacts: true,',
+  'const pup = {',
+  '  mood: "waggy",',
+  '  nap: false,',
+  '  mission:',
+  '    "find stars",',
   '};',
-  'me.sayHi();',
+  'pup.go();',
 ];
 
 function gable(s) {
@@ -53,47 +53,6 @@ function frontHalf(s) {
   add(g, box(0.05, 1.2, 0.03, 0.01), '#6dbb94', s * 0.42, 0.95, 0.27);
   bake(g);
   return hinge;
-}
-
-function buildDog() {
-  // A sitting puppy: floppy ears, tongue out, tail kept separate so it can wag
-  const dog = new THREE.Group(), fur = '#f3c48d', pale = '#fff1e0', brown = '#b9794f';
-  add(dog, ball(0.34, 24), fur, 0, 0.42, -0.06).scale.set(1, 1.25, 0.95);
-  add(dog, ball(0.24, 20), pale, 0, 0.47, 0.13).scale.set(0.95, 1.2, 0.8);
-  for (const s of [-1, 1]) {
-    add(dog, ball(0.2, 18), fur, s * 0.27, 0.19, 0).scale.set(0.85, 0.95, 1.2);
-    add(dog, ball(0.1, 14), pale, s * 0.31, 0.08, 0.24).scale.set(1, 0.7, 1.35);
-    add(dog, rod(0.085, 0.08, 0.36), fur, s * 0.125, 0.24, 0.25);
-    add(dog, ball(0.1, 14), pale, s * 0.125, 0.08, 0.3).scale.set(1, 0.75, 1.25);
-  }
-  const collar = add(dog, new THREE.TorusGeometry(0.23, 0.045, 10, 28), C.rose, 0, 0.74, 0.03);
-  collar.rotation.x = Math.PI / 2 + 0.15;
-  add(dog, ball(0.06, 14), C.butter, 0, 0.67, 0.28).scale.z = 0.5;
-
-  const head = new THREE.Group();
-  head.position.set(0, 1, 0.08); head.rotation.z = 0.1;
-  add(head, ball(0.33, 26), fur).scale.set(1.08, 0.95, 0.95);
-  add(head, ball(0.17, 18), pale, 0, -0.09, 0.26).scale.set(1.15, 0.78, 0.85);
-  add(head, ball(0.055, 12), C.ink, 0, -0.02, 0.395).scale.set(1.25, 0.85, 0.8);
-  add(head, ball(0.055, 12), C.rose, 0, -0.215, 0.34).scale.set(0.95, 1.35, 0.5);
-  for (const s of [-1, 1]) {
-    add(head, ball(0.046, 12), C.ink, s * 0.135, 0.06, 0.29);
-    add(head, ball(0.015, 8), C.white, s * 0.135 + 0.015, 0.08, 0.33);
-    add(head, ball(0.05, 10), C.blush, s * 0.225, -0.045, 0.235).scale.set(1, 0.65, 0.5);
-    const ear = add(head, ball(0.16, 18), brown, s * 0.345, 0.02, 0);
-    ear.scale.set(0.5, 1.45, 0.95); ear.rotation.z = s * 0.24;
-  }
-  dog.add(head);
-  bake(dog);
-
-  const tail = new THREE.Group();
-  tail.position.set(0.24, 0.2, -0.2);
-  const curl = new THREE.CatmullRomCurve3([[0, 0, 0], [0.2, 0.06, 0], [0.33, 0.22, 0], [0.34, 0.4, 0]].map((q) => new THREE.Vector3(...q)));
-  add(tail, new THREE.TubeGeometry(curl, 16, 0.065, 10), fur);
-  add(tail, ball(0.085, 14), pale, 0.34, 0.42, 0);
-  dog.add(bake(tail));
-  dog.wag = tail;
-  return dog;
 }
 
 function furnish(home) {
@@ -176,13 +135,14 @@ function furnish(home) {
   return type;
 }
 
-export function buildCottage(scene) {
+export const HOME = { x: 0, z: -35 };
+
+export function buildCottage(scene, solids) {
   const land = island(scene, 12.5, 0, -35, 10);
-  const pops = [];
+  const trees = [];
   const home = new THREE.Group();
   home.position.z = -1.5;
   land.add(home);
-  pops.push(home);
 
   // Shell
   const shell = new THREE.Group();
@@ -223,28 +183,22 @@ export function buildCottage(scene) {
   glow.position.set(0.2, 2.9, 0.3);
   home.add(glow);
 
-  const dog = buildDog();
-  dog.position.set(-0.35, 0.17, 0.8);
-  dog.scale.setScalar(1.15);
-  home.add(dog);
-
   // Hearts from the chimney
   const smokeMat = mat('#ffd3e2', { emissive: '#ffb3cc', emissiveIntensity: 0.25 });
   const smoke = [0, 1, 2, 3].map(() => add(home, heartGeo(0.5, 0.2), smokeMat, 1.75, H + 3, -1.1));
 
   // Garden around the house
-  for (const [x, z, s, tone] of [[-7, -4, 1.7], [7.4, -3.6, 1.55], [-8.6, 1.4, 1.1, ['#b6e6c5', '#a5dfc3', '#c8eed4']], [9, 1.6, 1, ['#d9cbf7', '#c6b2f0', '#e6dcfb']], [4.4, -8.2, 1.3], [-3.6, -8.6, 1.4]])
-    pops.push(tree(land, x, z, s, tone));
-  for (const [x, z, s, c] of [[-5.3, 4.6, 1.2, C.rose], [-4.6, 5.3, 0.75, C.lavender], [6.2, 4.4, 1, C.lavender], [5.4, 5.6, 0.7, C.rose]]) pops.push(mushroom(land, x, z, s, c));
+  for (const [x, z, s, tone] of [[-7, -4, 1.7], [7.4, -3.6, 1.55], [-8.6, 1.4, 1.1, ['#b6e6c5', '#a5dfc3', '#c8eed4']], [9, 1.6, 1, ['#d9cbf7', '#c6b2f0', '#e6dcfb']], [4.4, -8.2, 1.3], [-3.6, -8.6, 1.4]]) {
+    trees.push({ g: tree(land, x, z, s, tone), x, z: z + HOME.z, s });
+    solids.push({ x, z: z + HOME.z, r: 0.3 * s, top: 9 });
+  }
+  for (const [x, z, s, c] of [[-5.3, 4.6, 1.2, C.rose], [-4.6, 5.3, 0.75, C.lavender], [6.2, 4.4, 1, C.lavender], [5.4, 5.6, 0.7, C.rose]]) mushroom(land, x, z, s, c);
   const beds = new THREE.Group();
-  const side = (x) => 8.8 - (x - 1) * 0.396; // path that turns off to the garden bridge
-  flowers(beds, 240, 12, (x, z) => (x > 0.5 && Math.abs(z - side(x)) < 0.95) || (Math.abs(x) < 1.5 && z > 0) || (Math.abs(x) < 5.4 && z > -4.6 && z < 4));
+  flowers(beds, 240, 12, (x, z) => (Math.abs(x) < 1.5 && z > 0) || (Math.abs(x) < 5.4 && z > -4.6 && z < 4));
   land.add(beds);
-  pops.push(beds);
 
   const path = [];
   for (let z = 11.4; z > 1.6; z -= 1.15) path.push({ p: [Math.sin(z * 0.8) * 0.25, 0.02, z], r: [0, Math.sin(z * 3) * 0.12, 0], c: pick([C.cream, '#ffe0ea', C.lilac, '#fff']) });
-  for (let x = 1.4; x < 11; x += 1.12) path.push({ p: [x, 0.02, side(x)], r: [0, 0.38, 0], c: pick([C.cream, '#ffe0ea', C.lilac, '#fff']) });
   scatter(land, keycap(1.05, 0.2), mat('#fff'), path);
 
   // Letterbox by the path
@@ -254,15 +208,28 @@ export function buildCottage(scene) {
   add(post, box(0.05, 0.3, 0.1, 0.02), C.rose, 0.28, 1.4, 0);
   post.position.set(2, 0, 7);
   land.add(bake(post));
-  pops.push(post);
+
+  // What the pup can bump into or stand on, in world space
+  const hz = HOME.z - 1.5;
+  solids.push(
+    { x: 0, z: hz, hw: W + 0.25, hd: D + 0.25, top: 0.15 },
+    { x: -W, z: hz, hw: 0.12, hd: D, top: H, wall: true },
+    { x: W, z: hz, hw: 0.12, hd: D, top: H, wall: true },
+    { x: 0, z: hz - D, hw: W, hd: 0.12, top: H, wall: true },
+    { x: 0.75, z: hz - 1.6, hw: 1.35, hd: 0.5, top: 1.22 },
+    { x: 0.75, z: hz - 0.55, r: 0.38, top: 0.86 },
+    { x: -2.1, z: hz - 2, hw: 0.65, hd: 0.3, top: 2.62 },
+    { x: 2.45, z: hz - 0.3, r: 0.3, top: 1.4 },
+    { x: 2, z: HOME.z + 7, r: 0.3, top: 1.45 },
+    // The roof can only be landed on from above
+    { x: 0, z: hz, hw: W + 0.45, hd: depth / 2, height: (dx) => H + RISE + 0.28 - Math.abs(dx) * (RISE / W) },
+  );
 
   return {
-    pops, dog, home,
+    trees,
     open(t) { left.rotation.y = -t * 2.65; right.rotation.y = t * 2.65; },
     type,
     tick(time) {
-      dog.scale.y = 1.15 * (1 + Math.sin(time * 1.7) * 0.025);
-      dog.wag.rotation.z = Math.sin(time * 7) * 0.22;
       smoke.forEach((h, i) => {
         const t = (time * 0.16 + i / 4) % 1;
         h.position.set(1.75 + Math.sin(t * 5 + i) * 0.3, H + 2.9 + t * 3.4, -1.1);
