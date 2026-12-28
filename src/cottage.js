@@ -55,29 +55,45 @@ function frontHalf(s) {
   return hinge;
 }
 
-function buildCat() {
-  const cat = new THREE.Group(), fur = '#ffbe8a', pale = '#fff1e0';
-  const body = add(cat, ball(0.5, 26), fur, 0, 0.3, 0); body.scale.set(1.2, 0.68, 0.95);
-  const head = new THREE.Group(); head.position.set(-0.42, 0.33, 0.3); head.rotation.z = 0.15;
-  add(head, ball(0.29, 22), fur).scale.set(1.12, 0.92, 1);
-  add(head, ball(0.13, 14), pale, 0, -0.07, 0.2).scale.set(1.2, 0.75, 0.8);
-  add(head, ball(0.035, 8), C.rose, 0, -0.01, 0.305);
+function buildDog() {
+  // A sitting puppy: floppy ears, tongue out, tail kept separate so it can wag
+  const dog = new THREE.Group(), fur = '#f3c48d', pale = '#fff1e0', brown = '#b9794f';
+  add(dog, ball(0.34, 24), fur, 0, 0.42, -0.06).scale.set(1, 1.25, 0.95);
+  add(dog, ball(0.24, 20), pale, 0, 0.47, 0.13).scale.set(0.95, 1.2, 0.8);
   for (const s of [-1, 1]) {
-    const ear = add(head, new THREE.ConeGeometry(0.11, 0.2, 14), fur, s * 0.19, 0.26, 0); ear.rotation.z = -s * 0.3;
-    const inner = add(head, new THREE.ConeGeometry(0.06, 0.12, 12), C.blush, s * 0.19, 0.25, 0.06); inner.rotation.z = -s * 0.3;
-    const eye = add(head, new THREE.TorusGeometry(0.055, 0.014, 6, 12, Math.PI), C.ink, s * 0.135, 0.04, 0.262); eye.rotation.z = Math.PI;
+    add(dog, ball(0.2, 18), fur, s * 0.27, 0.19, 0).scale.set(0.85, 0.95, 1.2);
+    add(dog, ball(0.1, 14), pale, s * 0.31, 0.08, 0.24).scale.set(1, 0.7, 1.35);
+    add(dog, rod(0.085, 0.08, 0.36), fur, s * 0.125, 0.24, 0.25);
+    add(dog, ball(0.1, 14), pale, s * 0.125, 0.08, 0.3).scale.set(1, 0.75, 1.25);
   }
-  cat.add(head);
-  const tail = add(cat, new THREE.TorusGeometry(0.5, 0.1, 12, 26, 2.5), fur, 0, 0.13, 0.05);
-  tail.rotation.set(Math.PI / 2, 0, -0.3); tail.scale.set(1.2, 1, 1);
-  add(cat, ball(0.115, 12), pale, 0.57, 0.13, -0.1);
-  for (const x of [0.02, 0.2, 0.38]) {
-    // Follow the curve of the body so the stripe hugs the fur
-    const k = Math.sqrt(1 - (x / 0.6) ** 2), points = [];
-    for (let a = -0.95; a <= 0.96; a += 0.19) points.push(new THREE.Vector3(x, 0.3 + 0.335 * k * Math.cos(a), 0.47 * k * Math.sin(a)));
-    add(cat, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 20, 0.026, 8), '#ee9558');
+  const collar = add(dog, new THREE.TorusGeometry(0.23, 0.045, 10, 28), C.rose, 0, 0.74, 0.03);
+  collar.rotation.x = Math.PI / 2 + 0.15;
+  add(dog, ball(0.06, 14), C.butter, 0, 0.67, 0.28).scale.z = 0.5;
+
+  const head = new THREE.Group();
+  head.position.set(0, 1, 0.08); head.rotation.z = 0.1;
+  add(head, ball(0.33, 26), fur).scale.set(1.08, 0.95, 0.95);
+  add(head, ball(0.17, 18), pale, 0, -0.09, 0.26).scale.set(1.15, 0.78, 0.85);
+  add(head, ball(0.055, 12), C.ink, 0, -0.02, 0.395).scale.set(1.25, 0.85, 0.8);
+  add(head, ball(0.055, 12), C.rose, 0, -0.215, 0.34).scale.set(0.95, 1.35, 0.5);
+  for (const s of [-1, 1]) {
+    add(head, ball(0.046, 12), C.ink, s * 0.135, 0.06, 0.29);
+    add(head, ball(0.015, 8), C.white, s * 0.135 + 0.015, 0.08, 0.33);
+    add(head, ball(0.05, 10), C.blush, s * 0.225, -0.045, 0.235).scale.set(1, 0.65, 0.5);
+    const ear = add(head, ball(0.16, 18), brown, s * 0.345, 0.02, 0);
+    ear.scale.set(0.5, 1.45, 0.95); ear.rotation.z = s * 0.24;
   }
-  return bake(cat);
+  dog.add(head);
+  bake(dog);
+
+  const tail = new THREE.Group();
+  tail.position.set(0.24, 0.2, -0.2);
+  const curl = new THREE.CatmullRomCurve3([[0, 0, 0], [0.2, 0.06, 0], [0.33, 0.22, 0], [0.34, 0.4, 0]].map((q) => new THREE.Vector3(...q)));
+  add(tail, new THREE.TubeGeometry(curl, 16, 0.065, 10), fur);
+  add(tail, ball(0.085, 14), pale, 0.34, 0.42, 0);
+  dog.add(bake(tail));
+  dog.wag = tail;
+  return dog;
 }
 
 function furnish(home) {
@@ -207,10 +223,10 @@ export function buildCottage(scene) {
   glow.position.set(0.2, 2.9, 0.3);
   home.add(glow);
 
-  const cat = buildCat();
-  cat.position.set(-0.35, 0.17, 0.8);
-  cat.scale.setScalar(1.15);
-  home.add(cat);
+  const dog = buildDog();
+  dog.position.set(-0.35, 0.17, 0.8);
+  dog.scale.setScalar(1.15);
+  home.add(dog);
 
   // Hearts from the chimney
   const smokeMat = mat('#ffd3e2', { emissive: '#ffb3cc', emissiveIntensity: 0.25 });
@@ -241,11 +257,12 @@ export function buildCottage(scene) {
   pops.push(post);
 
   return {
-    pops, cat, home,
+    pops, dog, home,
     open(t) { left.rotation.y = -t * 2.65; right.rotation.y = t * 2.65; },
     type,
     tick(time) {
-      cat.scale.y = 1.15 * (1 + Math.sin(time * 1.7) * 0.025);
+      dog.scale.y = 1.15 * (1 + Math.sin(time * 1.7) * 0.025);
+      dog.wag.rotation.z = Math.sin(time * 7) * 0.22;
       smoke.forEach((h, i) => {
         const t = (time * 0.16 + i / 4) % 1;
         h.position.set(1.75 + Math.sin(t * 5 + i) * 0.3, H + 2.9 + t * 3.4, -1.1);

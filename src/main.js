@@ -200,19 +200,32 @@ async function start() {
     mouse.x = e.clientX / innerWidth - 0.5; mouse.y = e.clientY / innerHeight - 0.5;
   });
 
-  // Click the cat, get hearts
+  // Click the dog, get hearts
   const ray = new THREE.Raycaster(), point = new THREE.Vector2();
-  const overCat = (e) => {
+  const overDog = (e) => {
     point.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
     ray.setFromCamera(point, camera);
-    return shown > 0.72 && shown < 1.1 && ray.intersectObject(cottage.cat, true).length > 0;
+    return shown > 0.72 && shown < 1.1 && ray.intersectObject(cottage.dog, true).length > 0;
+  };
+  const target = new THREE.Sphere(new THREE.Vector3(), 0.55);
+  const overTreat = (e) => {
+    if (shown < 1.32 || shown > 1.95) return null;
+    point.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
+    ray.setFromCamera(point, camera);
+    // A round target, so taps don't slip through a donut hole
+    return garden.treats.find((f) => {
+      f.mesh.getWorldPosition(target.center).y += 0.45;
+      return f.open === 1 && ray.ray.intersectsSphere(target);
+    });
   };
   const loveGeo = heartGeo(0.26, 0.2), loveMat = mat(C.rose, { emissive: C.rose, emissiveIntensity: 0.3 });
-  canvas.addEventListener('pointermove', (e) => { canvas.style.cursor = overCat(e) ? 'pointer' : ''; });
+  canvas.addEventListener('pointermove', (e) => { canvas.style.cursor = overDog(e) || overTreat(e) ? 'pointer' : ''; });
   canvas.addEventListener('click', (e) => {
-    if (!overCat(e)) return;
-    gsap.fromTo(cottage.cat.rotation, { z: 0 }, { z: 0.09, duration: 0.09, yoyo: true, repeat: 5 });
-    const at = cottage.cat.getWorldPosition(new THREE.Vector3());
+    const treat = overTreat(e);
+    if (treat) treat.hop = 1;
+    if (!overDog(e)) return;
+    gsap.fromTo(cottage.dog.rotation, { z: 0 }, { z: 0.09, duration: 0.09, yoyo: true, repeat: 5 });
+    const at = cottage.dog.getWorldPosition(new THREE.Vector3());
     for (let i = 0; i < 7; i++) {
       const h = add(scene, loveGeo, loveMat, at.x, at.y + 0.6, at.z + 0.3);
       h.castShadow = false;
@@ -226,7 +239,7 @@ async function start() {
   });
 
   // Skill names and project cards appear by themselves as you arrive
-  const labels = garden.blooms.map((f) => {
+  const labels = garden.treats.map((f) => {
     const el = document.createElement('span');
     el.className = 'skill';
     el.textContent = f.skill;
@@ -353,7 +366,7 @@ async function start() {
     camera.updateMatrixWorld();
     const bed = nearest(bedStops, 0.06), house = nearest(houseStops, 0.085);
     beds.forEach((el, i) => el.classList.toggle('on', i === bed));
-    garden.blooms.forEach((f, i) => {
+    garden.treats.forEach((f, i) => {
       const on = f.bed === bed && f.open > 0.5;
       labels[i].classList.toggle('on', on);
       if (f.bed !== bed) return;
